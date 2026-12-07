@@ -12,8 +12,9 @@ PRs follow [the PR triage policy](.github/triage/pull-requests.md).
 The explicit `item_number` selects the target; no age, label, state, or
 team-author filters are applied. Related items may be read as evidence only.
 
-The agent must write report artifacts and summary comments according to
-ASD-STE100 Simplified Technical English. The prompt requires short sentences,
+PR reports and comments use short, plain English without a formal language
+conformance review. Issue reports and comments follow ASD-STE100
+Simplified Technical English. The issue prompt requires short sentences,
 active voice, and consistent terms. Exact technical identifiers and marked
 evidence quotations remain unchanged. This is a writing instruction, not a
 formal conformance check against the official standard and dictionary.
@@ -31,8 +32,28 @@ filter manual runs. Future entries need verified membership evidence:
 ]
 ```
 
-The workflow reads the selected item and searches duplicates in the lab.
-It can also read `adobe/react-spectrum` source, tests, documentation, and issue
+Issue triage focuses on classification/component routing, readiness/next
+action, and regression evidence already in the issue or discussion.
+Regression status is **supported**, **reported**, or **not established**.
+Only supported regressions get a proposed `regression` label. Reported
+regressions identify missing evidence, such as working and failing versions.
+No commit-history tracing, root-cause analysis, fix proposals, severity or
+complexity ratings, duplicate searches, or test investigation are required
+for issues. RSP reads are optional, only to clarify component/layer routing.
+
+PR triage focuses on readiness, component routing, concrete risks visible in
+the inspected diff, and one specific next action. It recommends **ready for
+review**, **needs author information**, or **needs specialist review**, not
+approval or verified correctness. It starts with the description, changed
+files, review status, and unresolved feedback. Discussion, review-feedback,
+and diff listings are limited to two pages each; large or incomplete assessments
+identify the gap and recommend focused review. It does not review every line,
+search duplicates, broadly discover related items, or look up labels by default.
+Directly linked lab issues are read only when their decisions affect the result.
+Upstream reads default to zero and require a named question that could change
+the disposition, routing, or next action. Only the source needed for that
+question is inspected; routine source/test/doc inspection is not required.
+The workflow can read `adobe/react-spectrum` source, tests, documentation, and issue
 templates through read-only GitHub tools. Upstream file reads use a resolved
 `main` commit SHA, recorded with source citations in the report. Source and
 tests are inspected, never executed; access failures and incomplete coverage
@@ -50,9 +71,21 @@ it without an additional upstream credential, subject to GitHub API policy
 and rate limits. The repository allowlist contains only the lab and
 `adobe/react-spectrum`; the agent's GitHub tool allowlist remains read-only.
 
-Economy routing is configured with `engine.model-routing` (`goal: cost`,
-`mode: economy`). With the pinned gh-aw v1.2.2 compiler, `model: router/economy`
-is passed to Copilot as a literal model name and fails before triage starts.
+The agent uses the `haiku` model alias with explicit low reasoning effort.
+The alias resolves against the workflow's available model catalog. Automatic
+economy routing is disabled because it can select expensive reasoning effort.
+The main-agent cap remains 50 AI credits; threat detection has a separate
+25-credit cap. These are limits, not expected costs or a strict combined cap.
+
+Issue routing lookups permit at most three upstream GitHub calls, including
+the SHA lookup and at most one code search. Issue reports are limited to
+300 words and comments to 100 words. Optional PR lookups also permit at most
+three upstream calls, including the SHA lookup and at most one code search.
+PR reports are limited to 250 words and comments to 100 words.
+The agent must stop sooner when it has enough evidence and finalize at the
+first 80% budget warning. Missing evidence must remain explicit; these
+instructions do not establish completeness or deterministically enforce
+per-repository call counts.
 
 After changing workflow configuration or policy, compile locally:
 
@@ -85,3 +118,17 @@ create issues or PRs, or approve/merge PRs. Automatic GitHub issue creation
 is disabled, including failure reports; inspect Actions logs for failures.
 The report states incomplete assessment and access limitations rather than
 claiming verification it could not perform.
+
+Trusted setup creates the digest directory before the agent starts. The agent
+writes an initial partial report before optional investigation and updates it
+with evidence. An independent post-step attempts to upload existing reports
+as `triage-draft-RUN_ID-RUN_ATTEMPT`, including after agent failure. Drafts are
+unreviewed, can be incomplete, and are not the safety-checked published report.
+The draft upload does not post a comment or bypass comment threat detection.
+It uploads only matching digest Markdown files, includes the hidden `.github`
+path, and retains them for seven days. No draft is uploaded if no report
+exists. Runner loss or cancellation can still prevent an upload.
+
+Steering warnings and early reports cannot guarantee publication if one model
+response spends the remaining budget before a warning is delivered. Inspect
+the run's usage and proxy diagnostics before treating HTTP 403 as a bad token.

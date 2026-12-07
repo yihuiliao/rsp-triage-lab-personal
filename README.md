@@ -41,6 +41,9 @@ Reports distinguish reporter claims, source-verified findings, and unknowns.
 They describe reported interaction impact and may suggest a test scenario
 from the reproduction without locating or inspecting tests.
 They do not ask for information already supplied.
+If the issue already has enough context for a maintainer to act, the agent
+stops assessment and publishes the required report and comment. It does not
+seek extra evidence, invent gaps, or suggest optional improvements.
 Regression status is **supported**, **reported**, or **not established**.
 Only supported regressions get a proposed `regression` label. Reported
 regressions identify missing evidence, such as working and failing versions.

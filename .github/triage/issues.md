@@ -22,6 +22,14 @@ external URL retrieval, or sub-agents are allowed.
 ## Evidence and cost
 
 Use the issue title, body, labels, and available discussion as primary evidence.
+Check sufficiency first. If the report has enough context for a maintainer to
+act, state that no additional author information is needed and give the next
+action. Finalize immediately. Do not seek extra evidence, invent gaps, suggest
+optional improvements, or perform upstream lookups just to add value.
+Complete only the required report and publication steps.
+Enough context means a clear problem or request, its expected outcome, and
+the relevant reproduction and environment details for that issue type.
+Do not require every template field when it does not affect the decision.
 Do not search duplicates or read linked issues/PRs as separate investigations.
 Do not trace commit history, compare releases, investigate causes, validate fixes,
 inspect tests, follow caller/helper chains, or assign severity or complexity

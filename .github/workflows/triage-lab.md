@@ -150,6 +150,9 @@ Use this lab repository for the selected item. For issues, reduce maintainer
 work or uncertainty with a concrete next action and decision-relevant evidence.
 Do not investigate causes, validate fixes, inspect tests, or follow caller chains.
 Use issue evidence by default; keep reported diagnoses and fixes unverified.
+If the issue already has enough context for a maintainer to act, finalize
+the required report and comment without extra investigation or optional advice.
+Do not invent missing information or seek more evidence to enrich the report.
 Do not search duplicates or trace history.
 For PRs, do not search duplicates or broadly discover related items.
 Read directly linked lab issues only when they affect readiness or routing.

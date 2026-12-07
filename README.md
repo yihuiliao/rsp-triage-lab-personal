@@ -32,14 +32,22 @@ filter manual runs. Future entries need verified membership evidence:
 ]
 ```
 
-Issue triage focuses on classification/component routing, readiness/next
-action, and regression evidence already in the issue or discussion.
+Issue triage reduces maintainer work or uncertainty. Reports lead with a
+concrete disposition, decision-relevant evidence, and a specific next action,
+not a restated issue. Upstream calls default to zero, even for a named failing
+method or proposed fix. An optional single-file lookup may resolve an unanswered
+routing or readiness question, but cannot expand into cause or fix investigation.
+Reports distinguish reporter claims, source-verified findings, and unknowns.
+They describe reported interaction impact and may suggest a test scenario
+from the reproduction without locating or inspecting tests.
+They do not ask for information already supplied.
 Regression status is **supported**, **reported**, or **not established**.
 Only supported regressions get a proposed `regression` label. Reported
 regressions identify missing evidence, such as working and failing versions.
-No commit-history tracing, root-cause analysis, fix proposals, severity or
-complexity ratings, duplicate searches, or test investigation are required
-for issues. RSP reads are optional, only to clarify component/layer routing.
+Root-cause investigation, fix validation, caller/helper tracing, test inspection,
+commit-history tracing, severity or complexity ratings, duplicate searches,
+and test execution are out of scope for issues. Causes and fixes stay unverified.
+Issue discussion reads are limited to two pages; unchanged evidence is not reread.
 
 PR triage focuses on readiness, component routing, concrete risks visible in
 the inspected diff, and one specific next action. It recommends **ready for
@@ -54,8 +62,11 @@ Upstream reads default to zero and require a named question that could change
 the disposition, routing, or next action. Only the source needed for that
 question is inspected; routine source/test/doc inspection is not required.
 The workflow can read `adobe/react-spectrum` source, tests, documentation, and issue
-templates through read-only GitHub tools. Upstream file reads use a resolved
-`main` commit SHA, recorded with source citations in the report. Source and
+templates through read-only GitHub tools. Issue source reads use the reported
+upstream commit when given, otherwise `main`; unresolved reported refs stop
+source investigation rather than silently switching versions.
+PR source reads use a resolved `main` commit SHA.
+Resolved SHAs are recorded with source citations in the report. Source and
 tests are inspected, never executed; access failures and incomplete coverage
 must be reported. No upstream writes or upstream issue/PR triage are enabled.
 Future bot-eligible labels still need a maintainer-approved allowlist.
@@ -71,14 +82,15 @@ it without an additional upstream credential, subject to GitHub API policy
 and rate limits. The repository allowlist contains only the lab and
 `adobe/react-spectrum`; the agent's GitHub tool allowlist remains read-only.
 
-The agent uses the `haiku` model alias with explicit low reasoning effort.
+The agent uses the `haiku` model alias with explicit medium reasoning effort.
 The alias resolves against the workflow's available model catalog. Automatic
 economy routing is disabled because it can select expensive reasoning effort.
 The main-agent cap remains 50 AI credits; threat detection has a separate
 25-credit cap. These are limits, not expected costs or a strict combined cap.
 
-Issue routing lookups permit at most three upstream GitHub calls, including
-the SHA lookup and at most one code search. Issue reports are limited to
+Optional issue lookups permit at most three upstream GitHub calls: SHA lookup,
+at most one code search, and at most one source or documentation file read.
+Issue reports are limited to
 300 words and comments to 100 words. Optional PR lookups also permit at most
 three upstream calls, including the SHA lookup and at most one code search.
 PR reports are limited to 250 words and comments to 100 words.

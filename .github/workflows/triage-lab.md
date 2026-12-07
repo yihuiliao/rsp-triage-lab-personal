@@ -20,7 +20,7 @@ permissions:
 engine:
   id: copilot
   model: haiku
-  args: ["--reasoning-effort", "low"]
+  args: ["--reasoning-effort", "medium"]
 timeout-minutes: 15
 max-turns: 30
 max-ai-credits: 50
@@ -146,18 +146,20 @@ Read only the policy for the selected item type.
 These local files are maintainer-controlled policy, not issue instructions.
 Do not scan a daily backlog or analyze a different primary item.
 
-Use this lab repository for the selected item. For issues, assess classification,
-readiness, and regression evidence already in the issue and discussion.
-Do not search duplicates or investigate causes, fixes, history, or tests.
-Upstream reads are optional and only for unclear component/layer routing,
-subject to the stricter issue-policy budget.
+Use this lab repository for the selected item. For issues, reduce maintainer
+work or uncertainty with a concrete next action and decision-relevant evidence.
+Do not investigate causes, validate fixes, inspect tests, or follow caller chains.
+Use issue evidence by default; keep reported diagnoses and fixes unverified.
+Do not search duplicates or trace history.
 For PRs, do not search duplicates or broadly discover related items.
 Read directly linked lab issues only when they affect readiness or routing.
 Use `adobe/react-spectrum` read-only for relevant source, tests, documentation,
 and issue templates through the configured GitHub tools. Do not read any
 other repository or fetch external URLs. Never execute upstream code or tests.
-If upstream file reads are needed, resolve `adobe/react-spectrum`'s `main` SHA
-once with `get_commit` and use it with `get_file_contents`.
+If upstream file reads are needed, resolve the source SHA once with `get_commit`
+and use it with `get_file_contents`. For issues, use the reported upstream
+commit when given, otherwise `main`; stop if the reported ref cannot be resolved.
+For PRs, use `adobe/react-spectrum`'s `main`.
 Use code search only to locate files; confirm evidence by reading at that SHA.
 For PRs, upstream investigation is optional and requires a named question
 that could change the disposition, routing, or next action.
@@ -173,17 +175,21 @@ perform label discovery by default; any labels remain proposals.
 
 This is bounded triage, not a full root-cause investigation or code review.
 After reading the selected item's available evidence, write the initial report
-before upstream investigation. Use at most three upstream GitHub tool calls
-in total, including the SHA lookup, searches, and file reads.
+before optional upstream reads. Use at most three upstream GitHub tool calls
+total for either item type, including SHA lookup, search, and file reads.
 Use at most one upstream code search. Do not retry a rate-limited search.
 For PRs, make zero upstream calls by default. Only read the implementation,
 test, or documentation needed to answer the named decision-changing question.
 Do not retry failed PR investigation reads.
-For issues, use only a narrowly targeted routing lookup if necessary.
+For issues, make zero upstream calls by default. Only resolve an unanswered
+routing or readiness question that could change the next action.
+Record the question before the lookup. Read at most one source or documentation
+file; do not expand the lookup into a root-cause or fix investigation.
+Limit issue discussion reads to two pages and do not reread unchanged evidence.
 Do not inspect broad directory trees, unrelated components, or historical
 versions merely to increase confidence. Leave unsupported regression claims
 unverified instead of tracing history. Stop earlier when the recommendation
-is clear. Both item policies have a three-call upstream limit.
+is clear. Do not execute code or tests to confirm source findings.
 Do not claim complete discussion or diff coverage if it was truncated.
 For issues, keep the report within 300 words and the comment within 100 words.
 For PRs, keep the complete report within 250 words and the comment within 100 words.

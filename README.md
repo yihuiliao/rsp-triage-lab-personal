@@ -12,12 +12,9 @@ PRs follow [the PR triage policy](.github/triage/pull-requests.md).
 The explicit `item_number` selects the target; no age, label, state, or
 team-author filters are applied. Related items may be read as evidence only.
 
-PR reports and comments use short, plain English without a formal language
-conformance review. Issue reports and comments follow ASD-STE100
-Simplified Technical English. The issue prompt requires short sentences,
-active voice, and consistent terms. Exact technical identifiers and marked
-evidence quotations remain unchanged. This is a writing instruction, not a
-formal conformance check against the official standard and dictionary.
+Issue and PR reports and comments use short, plain English.
+Exact technical identifiers and marked evidence quotations remain unchanged.
+No formal writing standard or separate language conformance review is required.
 
 [team-authors.json](.github/triage/team-authors.json) is a maintainer-managed
 list retained for a future backlog rollout. It starts empty and does not
@@ -38,15 +35,21 @@ not a restated issue. Upstream calls default to zero, even for a named failing
 method or proposed fix. An optional single-file lookup may resolve an unanswered
 routing or readiness question, but cannot expand into cause or fix investigation.
 Reports distinguish reporter claims, source-verified findings, and unknowns.
-They describe reported interaction impact and may suggest a test scenario
-from the reproduction without locating or inspecting tests.
+They include reported interaction impact only when it affects the decision.
 They do not ask for information already supplied.
 If the issue already has enough context for a maintainer to act, the agent
 stops assessment and publishes the required report and comment. It does not
 seek extra evidence, invent gaps, or suggest optional improvements.
-Regression status is **supported**, **reported**, or **not established**.
-Only supported regressions get a proposed `regression` label. Reported
-regressions identify missing evidence, such as working and failing versions.
+This stop rule takes precedence over optional assessment instructions.
+Otherwise the agent identifies one blocking gap and requests information or
+uses a bounded lookup only to resolve that gap.
+Issue reports have three sections: **Decision**, **Evidence / blocking gaps**,
+and **Run notes**. "Ready for maintainer review; no additional author information
+needed" is sufficient when no specific action remains.
+Regression and labels are included only when decision-relevant; label discovery
+is off by default. Regression status is **supported**, **reported**, or
+**not established**. Only supported regressions get a proposed `regression`
+label. Missing version comparisons are requested only if they change disposition.
 Root-cause investigation, fix validation, caller/helper tracing, test inspection,
 commit-history tracing, severity or complexity ratings, duplicate searches,
 and test execution are out of scope for issues. Causes and fixes stay unverified.
@@ -64,8 +67,9 @@ Directly linked lab issues are read only when their decisions affect the result.
 Upstream reads default to zero and require a named question that could change
 the disposition, routing, or next action. Only the source needed for that
 question is inspected; routine source/test/doc inspection is not required.
-The workflow can read `adobe/react-spectrum` source, tests, documentation, and issue
-templates through read-only GitHub tools. Issue source reads use the reported
+The workflow can read `adobe/react-spectrum` through read-only GitHub tools.
+Issue lookups cover only one source or documentation file; PR reads may also
+include tests and issue templates. Issue source reads use the reported
 upstream commit when given, otherwise `main`; unresolved reported refs stop
 source investigation rather than silently switching versions.
 PR source reads use a resolved `main` commit SHA.
@@ -135,8 +139,9 @@ The report states incomplete assessment and access limitations rather than
 claiming verification it could not perform.
 
 Trusted setup creates the digest directory before the agent starts. The agent
-writes an initial partial report before optional investigation and updates it
-with evidence. An independent post-step attempts to upload existing reports
+writes an initial partial report only when an optional lookup is needed, then
+updates it with evidence. Otherwise it writes the final report once.
+An independent post-step attempts to upload existing reports
 as `triage-draft-RUN_ID-RUN_ATTEMPT`, including after agent failure. Drafts are
 unreviewed, can be incomplete, and are not the safety-checked published report.
 The draft upload does not post a comment or bypass comment threat detection.

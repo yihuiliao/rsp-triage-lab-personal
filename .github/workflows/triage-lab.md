@@ -14,8 +14,11 @@ permissions:
   pull-requests: read
   copilot-requests: none
 
-engine: copilot
-model: router/economy
+engine:
+  id: copilot
+  model-routing:
+    goal: cost
+    mode: economy
 timeout-minutes: 5
 max-turns: 12
 max-ai-credits: 50

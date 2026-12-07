@@ -1,42 +1,26 @@
-# Manual triage lab
+# Personal triage experiment
 
-This repository is a React Spectrum test environment.
-The repository name is `yihuiliao/rsp-triage-lab-personal`.
+Manually triage one issue or PR in `yihuiliao/rsp-triage-lab-personal` as a
+React Spectrum simulation. Each run posts one findings comment on that same
+item and uploads the detailed report as an Actions artifact.
+Scheduling, backlog scans, persistent memory, and live labeling are not enabled.
 
-Each manual run examines one issue or pull request.
-The workflow adds one findings comment to that item.
-It also saves the full report as a GitHub Actions artifact.
+## Policy
 
-An **item** is an issue or pull request.
-A **PR** is a pull request.
-An **artifact** is a file attached to an Actions run.
+Issues follow [the issue triage policy](.github/triage/issues.md).
+PRs follow [the PR triage policy](.github/triage/pull-requests.md).
+The explicit `item_number` selects the target; no age, label, state, or
+team-author filters are applied. Related items may be read as evidence only.
 
-The workflow does not read or change `adobe/react-spectrum`.
-It does not scan a backlog, run on a schedule, or change labels.
-It does not keep state between runs.
+The agent must write report artifacts and summary comments according to
+ASD-STE100 Simplified Technical English. The prompt requires short sentences,
+active voice, and consistent terms. Exact technical identifiers and marked
+evidence quotations remain unchanged. This is a writing instruction, not a
+formal conformance check against the official standard and dictionary.
 
-## Report rules
-
-Use the [issue rules](.github/triage/issues.md) for issues.
-Use the [PR rules](.github/triage/pull-requests.md) for PRs.
-
-The `item_number` input selects the item.
-The workflow does not exclude that item because of its age, labels, state, or author.
-It reads related items only as evidence.
-All evidence searches stay in this lab repository.
-
-The lab does not contain the full React Spectrum source.
-The report must identify checks that this restriction prevents.
-Label changes are suggestions only.
-
-## Team-author list
-
-[team-authors.json](.github/triage/team-authors.json) is an empty list for a future backlog workflow.
-The list does not exclude authors from manual runs.
-An empty list does not prove that an author is outside the team.
-
-Before you add an author, get evidence of team membership.
-Use this entry format:
+[team-authors.json](.github/triage/team-authors.json) is a maintainer-managed
+list retained for a future backlog rollout. It starts empty and does not
+filter manual runs. Future entries need verified membership evidence:
 
 ```json
 [
@@ -47,69 +31,57 @@ Use this entry format:
 ]
 ```
 
-## Access requirements
+The workflow reads the selected item and searches duplicates in the lab.
+It can also read `adobe/react-spectrum` source, tests, documentation, and issue
+templates through read-only GitHub tools. Upstream file reads use a resolved
+`main` commit SHA, recorded with source citations in the report. Source and
+tests are inspected, never executed; access failures and incomplete coverage
+must be reported. No upstream writes or upstream issue/PR triage are enabled.
+Future bot-eligible labels still need a maintainer-approved allowlist.
 
-The workflow requires the `COPILOT_GITHUB_TOKEN` secret.
-The agent has read-only GitHub tools.
-The publishing jobs have issue and PR comment permissions in this lab only.
-Your organization's Actions policy must permit these permissions.
-No write token for React Spectrum is necessary.
+## Run
 
-Before you enable automatic label changes, configure a token.
-A maintainer must also approve the permitted labels and enable label changes.
-A token alone does not give approval.
+The existing Copilot inference credential (`COPILOT_GITHUB_TOKEN`) is still
+required. The agent uses read-only GitHub tools. Compiler-managed publishing
+jobs receive issue/PR comment permissions for this lab only. Organization
+Actions policy must permit those permissions. No upstream write credential
+is required. React Spectrum is public, so the default GitHub tools can read
+it without an additional upstream credential, subject to GitHub API policy
+and rate limits. The repository allowlist contains only the lab and
+`adobe/react-spectrum`; the agent's GitHub tool allowlist remains read-only.
 
-## Model routing
+Economy routing is configured with `engine.model-routing` (`goal: cost`,
+`mode: economy`). With the pinned gh-aw v1.2.2 compiler, `model: router/economy`
+is passed to Copilot as a literal model name and fails before triage starts.
 
-The workflow uses `engine.model-routing` with `goal: cost` and `mode: economy`.
-Do not replace this configuration with `model: router/economy`.
-The pinned gh-aw v1.2.2 compiler passes that value as a model name.
-That model name causes a failure before triage starts.
-
-## Prepare the workflow
-
-After you change the workflow or report rules, compile the workflow:
+After changing workflow configuration or policy, compile locally:
 
 ```sh
 gh aw compile triage-lab
 ```
 
-Use your normal Git procedure to publish the files.
-Include the Markdown files and the updated `triage-lab.lock.yml` file.
+Publish the source, policy, and regenerated lock file through your normal
+Git workflow. Then select **Manual item triage** in this repository's
+Actions tab and choose **Run workflow**. Enter `item_number`: an existing
+issue or PR number in this lab repository. Invalid or inaccessible targets
+fail in Actions logs without analyzing another item or posting elsewhere.
 
-## Start a manual run
-
-1. Open the **Actions** tab in this lab repository.
-2. Select **Manual item triage**.
-3. Select **Run workflow**.
-4. Enter an existing lab issue or PR number in `item_number`.
-5. Start the run.
-
-You can also start a run from the command line:
+Alternatively, after publishing:
 
 ```sh
 gh aw run triage-lab -F item_number=123
 ```
 
-Replace `123` with the item number.
-If the input is invalid or the item is unavailable, the run stops.
-The workflow does not examine another item or post a comment elsewhere.
+Download the digest artifact from the completed run. Its file is
+`triage-item-NUMBER-YYYY-MM-DD.md`, dated in UTC. Artifacts are configured for
+seven-day retention, subject to repository/organization retention settings.
+Runtime digests are not committed to `triage_support` or any other branch.
+The selected lab item also receives one concise findings comment, with a
+workflow-run link for the full digest. Existing comments are not edited or hidden.
 
-## Read the results
-
-Read the findings comment on the selected item.
-Use its run link to open the Actions run.
-Download the full report artifact.
-
-The report filename is `triage-item-NUMBER-YYYY-MM-DD.md`.
-The filename date uses UTC.
-The configured artifact retention period is seven days.
-Repository or organization settings can change that period.
-
-The workflow does not commit reports to a branch.
-It does not change or hide previous comments.
-It does not create issues, including error-report issues.
-Read the Actions logs if a run fails.
-
-The report must identify missing evidence.
-It must not claim that an incomplete check passed.
+The workflow may comment only on the selected lab item. It cannot
+comment on related items or React Spectrum issues, change labels, assign users, close issues,
+create issues or PRs, or approve/merge PRs. Automatic GitHub issue creation
+is disabled, including failure reports; inspect Actions logs for failures.
+The report states incomplete assessment and access limitations rather than
+claiming verification it could not perform.

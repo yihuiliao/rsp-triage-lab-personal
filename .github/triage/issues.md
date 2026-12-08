@@ -195,9 +195,12 @@ Write a short, self-contained maintainer handoff in plain English:
 - Follow with 1–3 concise sentences giving the policy reason and only the
   attributed evidence needed to confirm or override the recommendation—do not
   re-narrate the full bug mechanism.
-- End with one specific next action (or focused author request). Include an
-  unresolved decision or caveat only when the issue or read discussion itself
-  leaves a decision-changing question open; never invent unmentioned browsers,
+- End with one specific next action (or focused author request). When readiness
+  is **Needs author information**, address the author directly in that final
+  line (for example, "Please share..." or "Please provide...") rather than
+  phrasing the request in the third person. Include an unresolved decision or
+  caveat only when the issue or read discussion itself leaves a
+  decision-changing question open; never invent unmentioned browsers,
   platforms, or scenarios. When recommending **Not planned**, do not invite a PR.
 
 Do not repeat issue-type or label metadata, announce label actions/proposals or

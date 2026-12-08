@@ -31,7 +31,7 @@ Treat missing evidence as unknown, never as a negative finding:
 
 ## 2. Decide readiness
 
-Readiness, disposition, and Bug/Feature classification are separate decisions:
+Readiness, disposition, and Bug/Feature classification are distinct decisions:
 - **Ready for maintainer review:** the request, expected outcome, and relevant
   reproduction/environment context are sufficient for a maintainer to act. Stop
   gathering evidence.
@@ -124,11 +124,13 @@ policy/evidence ambiguity—not simply because a human must approve the decision
      supported OS/browser/AT pairings (real AT behavior outweighs strict ARIA/APG
      specs or automated linters/axe), regressions or broken supported contracts,
      broad impact, or active roadmap/design alignment.
-   - Has **no practical userland workaround** and does **not** appear to be an
-     upstream OS, browser, AT, or third-party bug. Only treat something as a
-     practical workaround when it is a clean, supported app-level approach that
-     preserves intended behavior—never a diagnostic or control toggle that
-     disables core component behavior.
+   - **No practical userland workaround is evident** in the report or
+     discussion, and **nothing in the evidence points to** an upstream OS,
+     browser, AT, or third-party bug. Only treat something as a practical
+     workaround when it is a clean, supported app-level approach that preserves
+     intended behavior—never a diagnostic or control toggle that disables core
+     component behavior. Do not punt to **Maintainer decision needed** merely
+     because a workaround or upstream cause has not been ruled out.
    Never recommend **Team investment candidate** if your next action still asks
    whether the environment or input path is in scope.
 4. **Contribution-dependent:** Valid and maintainable, but lower priority for
@@ -149,14 +151,17 @@ policy/evidence ambiguity—not simply because a human must approve the decision
    genuinely cannot distinguish between the options above—such as when
    environment or input-path support is borderline/unconfirmed, or conflicting
    signals (for example, an upstream OS quirk with unclear workaround safety)
-   leave non-goal vs. contribution-dependent vs. team investment unclear.
+   leave **Not planned** vs. **Contribution-dependent** unclear.
 
 ### Queue-removing outcomes and next action
 
 If existing discussion or direct links already show the issue is **already
 resolved**, a **duplicate**, solvable with **usage guidance / workaround**, or
 a **documentation fix**, reflect that in the policy reason and next action
-without searching the backlog or codebase. If a report suggests severe
+without searching the backlog or codebase: use **Not planned** when clearly
+working as intended or cleanly solvable in userland, **Contribution-dependent**
+for a valid documentation fix, or **Maintainer decision needed** to confirm
+closure as already resolved or duplicate. If a report suggests severe
 accessibility or data-loss impact, flag it for prompt maintainer review without
 spending extra reads to verify severity; if it appears to be a security
 vulnerability, recommend moving to the private security reporting process.
@@ -196,10 +201,10 @@ Write a short, self-contained maintainer handoff in plain English:
   attributed evidence needed to confirm or override the recommendation—do not
   re-narrate the full bug mechanism.
 - End with one specific next action (or focused author request). When readiness
-  is **Needs author information**, address the author directly in that final
-  line (for example, "Please share..." or "Please provide...") rather than
-  phrasing the request in the third person. Include an unresolved decision or
-  caveat only when the issue or read discussion itself leaves a
+  is **Needs author information**, address the author directly in the
+  `Next action:` line (for example, "Please share..." or "Please provide...")
+  rather than phrasing the request in the third person. Include an unresolved
+  decision or caveat only when the issue or read discussion itself leaves a
   decision-changing question open; never invent unmentioned browsers,
   platforms, or scenarios. When recommending **Not planned**, do not invite a PR.
 

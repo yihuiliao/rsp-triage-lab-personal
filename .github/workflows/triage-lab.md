@@ -60,6 +60,11 @@ safe-outputs:
     target: ${{ inputs.item_number }}
     allowed: [Bug, Feature]
     max: 1
+  add-labels:
+    target-repo: yihuiliao/rsp-triage-lab-personal
+    target: ${{ inputs.item_number }}
+    allowed: ["waiting for author"]
+    max: 1
   report-failure-as-issue: false
   report-failed-jobs: false
   report-incomplete:
@@ -133,10 +138,13 @@ dispatch input or select another target. If this metadata is missing or invalid,
 stop without publishing.
 
 This is a React Spectrum triage simulation in the lab repository:
-- internationalized/react-stately: i18n utilities and state.
-- react-aria: behavior and accessibility hooks.
-- react-aria-components: accessible components.
-- react-spectrum/s2: Spectrum 2 design-system components.
+- `@internationalized/*` / `react-stately`: i18n utilities and state (active).
+- `react-aria`: behavior and accessibility hooks (active).
+- `react-aria-components`: unstyled accessible components (active).
+- `@react-spectrum/s2`: Spectrum 2 design-system components (active).
+- `@react-spectrum/ai`: AI components (active).
+- `@adobe/react-spectrum` (Spectrum V3): maintenance only — no new features or
+  planned team implementation; bug-fix contributions may be accepted.
 
 ## Scope and access
 
@@ -155,10 +163,12 @@ Use only configured GitHub tools for repository evidence. The only other
 permitted repository is `adobe/react-spectrum`, read-only.
 No shell commands, external URL fetches, code/test execution, installation,
 checkout, or sub-agents. For issues, also exclude root-cause/fix investigation,
-test inspection, caller/helper tracing, and severity/complexity ratings.
-Never modify labels, assign users, close items, create issues/PRs, edit older
-comments, submit reviews, resolve threads, or push. For issues, do not perform
-label discovery; for PRs, leave it off by default. Any label changes are proposals.
+test inspection, caller/helper tracing, and numerical severity/effort/complexity
+ratings. Policy-backed disposition recommendations use only evidence already read.
+Never remove labels, apply non-allowlisted labels, assign users, close items,
+create issues/PRs, edit older comments, submit reviews, resolve threads, or push.
+For issues, do not perform label discovery; for PRs, leave it off by default and
+never apply labels.
 The only GitHub mutations are the safe outputs described below.
 
 ## Investigation budget
@@ -191,7 +201,7 @@ substituting model knowledge. Omitted routine investigation is not a readiness
 blocker. Attribute reported results; never claim source, fixes, or tests were
 verified beyond the actual reads.
 
-For issues, keep the report within 300 words. Aim for roughly 100-150 words in
+For issues, keep the report within 350 words. Aim for roughly 100-150 words in
 the comment, allowing more when needed for clarity or material caveats.
 For PRs, keep the complete report within 250 words and the comment within 100 words.
 Do not pad outputs to reach these limits.
@@ -244,6 +254,11 @@ Stop gathering evidence once the policy supports a handoff. Request:
    `issue_type: "Bug"`, `"Feature"`, or `""` for known neither. Skip this request
    for uncertainty, preserving the current type. Never assign Task, create types,
    or update types on PRs or related items.
+4. For issues whose readiness is **Needs author information** only, `add_labels`
+   once with `item_number` equal to `item_number`, `repo` from the metadata, and
+   `labels: ["waiting for author"]` (skip if that label is already present on
+   the issue). Never apply it on **Ready for maintainer review**, **Assessment
+   incomplete**, PRs, or related items, and never apply any other label.
 
 Do not claim safe-output success before execution. Trusted post-steps may
 preserve a separate unreviewed draft artifact; it does not prove publication or

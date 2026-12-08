@@ -5,8 +5,11 @@ React Spectrum simulation. Each run posts one findings comment on that same
 item and uploads the detailed report as an Actions artifact.
 For issues with a known classification, it also sets the native issue type to
 **Bug**, **Feature**, or **neither** (clears the existing type). Uncertain
-classifications preserve the current type. PRs remain comment-only.
-Scheduling, backlog scans, persistent memory, and live labeling are not enabled.
+classifications preserve the current type. When an issue's readiness is
+**Needs author information**, it also applies the allowlisted
+`waiting for author` label (skipping if already present). PRs remain
+comment-only. Scheduling, backlog scans, persistent memory, and general live
+labeling are not enabled.
 
 ## Policy
 
@@ -32,12 +35,25 @@ filter manual runs. Future entries need verified membership evidence:
 ]
 ```
 
-Issue triage separates readiness from the next maintainer decision or action.
-It prioritizes the reporter's actual request, attributes claims, and stops
-gathering evidence once a useful handoff is possible. Otherwise it identifies
-one blocking gap; access limits are not treated as missing author information.
-Upstream lookups default to zero and may resolve only a blocking routing or
-readiness question, not investigate causes or validate fixes.
+Issue triage separates readiness, policy-backed disposition recommendation,
+next action, and Bug/Feature classification. Using only evidence already read,
+it recommends **team investment candidate**, **contribution-dependent** (noting
+whether a PR fits policy constraints or needs API/design agreement first),
+**not planned (non-goal)**, or **maintainer decision needed**. Active
+investment candidates are `@react-spectrum/s2`, `react-aria-components`,
+`react-aria` hooks, `react-stately`, `@internationalized/*`, and
+`@react-spectrum/ai`; Spectrum V3 (`@adobe/react-spectrum`) is maintenance-only
+(no new features or planned team implementation; bug-fix contributions may be
+accepted). Environment support covers the last two OS versions, browsers
+meeting Baseline Widely Available, and supported OS/browser/AT pairings.
+Recommendations never close issues, promise contribution acceptance, or claim
+team commitment, and missing evidence is treated as unknown rather than a
+negative finding. It prioritizes the reporter's actual request, attributes
+claims, and stops gathering evidence once a useful handoff is possible.
+Otherwise it identifies one blocking gap; access limits are not treated as
+missing author information. Upstream lookups default to zero and may resolve
+only a blocking routing or readiness question, not investigate causes, judge
+disposition or risk, or validate fixes.
 
 Classification is independent: **Bug** for reported broken behavior, **Feature**
 for new capabilities, **neither** for clearly different work, and **uncertain**
@@ -46,12 +62,15 @@ type, including Task; uncertain skips the update. Classification and routine
 coverage details appear only in the digest's **Decision** and **Run notes**
 sections, alongside **Evidence / blocking gaps**.
 
-Public issue comments are self-contained maintainer handoffs, not execution
-reports. They omit metadata bookkeeping, routine inspection disclaimers, and
-digest/artifact/Actions links; decision-changing caveats remain. The generated
-Actions footer is unchanged. Issue discussion is bounded to two pages of 30
-comments, preferring the first and last pages when a total is already known,
-and identifying omitted coverage. Issues do not trigger label discovery.
+Lab issue comments are self-contained maintainer handoffs, not execution
+reports. They include the readiness assessment, suggested disposition and
+policy reason (framed as a maintainer recommendation, never a commitment,
+closure, or contribution promise), next action, and any unresolved decision
+or decision-changing caveat. They omit metadata bookkeeping, routine inspection
+disclaimers, and digest/artifact/Actions links. The generated Actions footer is
+unchanged. Issue discussion is bounded to two pages of 30 comments, preferring
+the first and last pages when a total is already known, and identifying omitted
+coverage. Issues do not trigger label discovery.
 
 PR triage focuses on readiness, component routing, concrete risks visible in
 the inspected diff, and one specific next action. It recommends **ready for
@@ -74,15 +93,18 @@ PR source reads use a resolved `main` commit SHA.
 Resolved SHAs are recorded with source citations in the report. Source and
 tests are inspected, never executed; access failures and incomplete coverage
 must be reported. No upstream writes or upstream issue/PR triage are enabled.
-Future bot-eligible labels still need a maintainer-approved allowlist.
+Any additional bot-eligible labels still need a maintainer-approved allowlist.
 
 ## Run
 
 The existing Copilot inference credential (`COPILOT_GITHUB_TOKEN`) is still
 required. The agent uses read-only GitHub tools. Compiler-managed publishing
-jobs receive issue/PR comment and issue-type update permissions for this lab only.
+jobs receive issue/PR comment, allowlisted label (`waiting for author`), and
+issue-type update permissions for this lab only.
 The issue-type safe output allows only Bug, Feature, or clearing the type,
-with at most one update on the selected item. Bug and Feature must already
+with at most one update on the selected item. The label safe output allows only
+`waiting for author` (at most one addition on the selected issue when readiness
+is **Needs author information**). Bug and Feature must already
 be enabled in the repository's available issue types. Organization
 Actions policy must permit those permissions. No upstream write credential
 is required. React Spectrum is public, so the default GitHub tools can read
@@ -98,7 +120,7 @@ The main-agent cap remains 50 AI credits; threat detection has a separate
 
 Optional issue lookups permit at most three upstream GitHub calls: SHA lookup,
 at most one code search, and at most one source or documentation file read.
-Issue reports are limited to 300 words. Issue comments aim for roughly
+Issue reports are limited to 350 words. Issue comments aim for roughly
 100-150 words, allowing more for clarity or material caveats, and use a compact
 disposition/evidence/next-action/limits pattern rather than a category checklist.
 Optional PR lookups also permit at most
@@ -136,9 +158,12 @@ PR comments include a workflow-run link for the full digest; issue comments
 do not add that link in the agent-written body. The generated footer may still
 link to the run. Existing comments are not edited or hidden.
 
-The workflow may comment only on the selected lab item and set or clear the
-native issue type only when that selected item is an issue. It cannot
-comment on related items or React Spectrum issues, change labels, assign users, close issues,
+The workflow may comment only on the selected lab item, set or clear the
+native issue type only when that selected item is an issue, and add only the
+allowlisted `waiting for author` label when issue readiness is **Needs author
+information**. It cannot
+comment on related items or React Spectrum issues, remove labels or apply other
+labels, assign users, close issues,
 create issues or PRs, or approve/merge PRs. Automatic GitHub issue creation
 is disabled, including failure reports; inspect Actions logs for failures.
 The report states incomplete assessment and access limitations rather than

@@ -112,9 +112,8 @@ it without an additional upstream credential, subject to GitHub API policy
 and rate limits. The repository allowlist contains only the lab and
 `adobe/react-spectrum`; the agent's GitHub tool allowlist remains read-only.
 
-The agent uses the `haiku` model alias with explicit medium reasoning effort.
-The alias resolves against the workflow's available model catalog. Automatic
-economy routing is disabled because it can select expensive reasoning effort.
+The agent uses `gpt-5.6-luna` with explicit medium reasoning effort.
+Automatic economy routing is disabled because it can select expensive reasoning effort.
 The main-agent cap remains 50 AI credits; threat detection has a separate
 25-credit cap. These are limits, not expected costs or a strict combined cap.
 

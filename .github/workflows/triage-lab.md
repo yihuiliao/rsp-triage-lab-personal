@@ -19,7 +19,7 @@ permissions:
 
 engine:
   id: copilot
-  model: haiku
+  model: gpt-5.6-luna
   args: ["--reasoning-effort", "medium"]
 timeout-minutes: 15
 max-turns: 30

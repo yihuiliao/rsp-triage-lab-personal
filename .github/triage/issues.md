@@ -73,7 +73,10 @@ scheduling. Do not estimate effort or assign severity/complexity ratings.
 ### Disposition options
 
 Apply the central boundary test: *"If a clean, well-tested PR arrived tomorrow,
-would the team maintain it?"*
+would the team maintain it?"* Recommend the best-supported disposition whenever
+policy signals clearly point to one, so a maintainer can quickly confirm or
+override it. Reserve **Maintainer decision needed** for genuine policy or
+evidence ambiguity—not simply because a human must approve the decision.
 
 - **Team investment candidate:** Active package and supported environment, where
   evidence points to concrete real-world user impact (especially in shared
@@ -83,16 +86,17 @@ would the team maintain it?"*
   broad impact without a clean supported workaround, or active roadmap/design
   alignment.
 - **Contribution-dependent:** Valid and maintainable, but lower priority for
-  core team time (for example, no internal/design driver, a viable workaround
-  exists, niche parity/ergonomics, SemVer-gated cleanup, or a Spectrum V3 bug
-  fix). Always state which contribution gate applies:
+  core team time—for example, no internal/design driver, a viable workaround
+  exists, niche parity/ergonomics, SemVer-gated cleanup, a Spectrum V3 bug fix,
+  or a devtools/QA emulation edge case where real devices work and a small,
+  safe fix may still be acceptable. Always state which contribution gate applies:
   - *Within policy constraints:* opt-in, backward-compatible, bounded surface
     area, and low ongoing maintenance risk on an active layer (or V3 bug fix).
     Do not claim low risk when lifecycle or cross-component impact is unclear.
   - *Needs agreement before coding:* sets cross-component API/naming precedent,
     involves a11y/focus/ARIA trade-offs, requires Spectrum Design visual/UX
-    sign-off, or changes core architecture, layout math, collection semantics,
-    or SemVer compatibility.
+    sign-off, or changes shared interaction, platform-detection, layout math,
+    collection semantics, or SemVer compatibility.
 - **Not planned (non-goal):** Would be declined even as a clean PR—never invite
   a contribution. Applies when evidence clearly shows:
   - Accessibility regressions or UX anti-patterns (e.g., disabling a control
@@ -107,15 +111,15 @@ would the team maintain it?"*
     Available, deprecated runtimes such as CEP, unsupported frameworks such as
     Preact, unsupported AT pairings, or shims for non-spec extension events).
   - Upstream OS, browser, AT, or third-party bugs with no safe universal fix.
-  - Disproportionate risk for synthetic/timing-only edge cases, working as
-    intended, or already cleanly composable in userland.
+  - Disproportionate risk for synthetic/timing-only edge cases with no safe
+    bounded fix, working as intended, or already cleanly composable in userland.
   When supported by existing evidence, name the alternative primitive,
   composition pattern, or upstream boundary.
-- **Maintainer decision needed:** Default whenever evidence or policy cannot
-  clearly support one of the above—including when readiness is **Needs author
-  information** or **Assessment incomplete**, when environment support is
-  borderline, when real-world impact vs. risk is unclear, or when API/design
-  direction is undecided.
+- **Maintainer decision needed:** Use only when evidence or policy genuinely
+  cannot distinguish between the options above—such as when readiness is
+  **Needs author information** or **Assessment incomplete**, environment support
+  is borderline, or conflicting signals leave team investment vs.
+  contribution-dependent vs. non-goal unclear.
 
 ### Queue-removing outcomes and next action
 
@@ -158,11 +162,13 @@ Write a short, self-contained maintainer handoff in plain English:
   recommendation, never a team commitment, closure, or contribution promise),
   and likely area when supported. "Likely area" is enough; do not assert
   ownership or add routing disclaimers.
-- State the concise policy reason and only the attributed evidence needed to
-  understand the recommendation.
-- End with the specific next action (or focused author request) and any
-  unresolved decision or decision-changing caveat. When recommending
-  **Not planned**, do not invite a PR.
+- Follow with 1–3 concise sentences giving the policy reason and only the
+  attributed evidence needed to confirm or override the recommendation—do not
+  re-narrate the full bug mechanism.
+- End with one specific next action (or focused author request). Include an
+  unresolved decision or caveat only when the issue or read discussion itself
+  leaves a decision-changing question open; never invent unmentioned browsers,
+  platforms, or scenarios. When recommending **Not planned**, do not invite a PR.
 
 Do not repeat issue-type or label metadata, announce label actions/proposals or
 inactivity, narrate policy instructions, or append routine access/verification
@@ -170,28 +176,11 @@ bookkeeping. Inspection status belongs in the digest unless decision-changing.
 Do not mention or link to the digest, artifacts, or Actions run in the comment
 body; leave the generated footer unchanged.
 
-These are alternative handoff examples, not mandatory sections or reusable facts:
-- **Contribution-dependent (gated):** "Ready for maintainer review (`react-aria`
-  / `useSelectableItem`). Suggested disposition: contribution-dependent (needs
-  API agreement before coding). The reporter requests a new multi-mode
-  interaction prop on a shared hook and offers a PR if the approach fits.
-  Unresolved decision: confirm whether this cross-component API precedent is
-  acceptable and what constraints a contribution must preserve."
-- **Team investment candidate:** "Ready for maintainer review (`@react-spectrum/s2`
-  overlays). Suggested disposition: team investment candidate, pending
-  reproduction. The reporter observed inside clicks dismissing the overlay on a
-  physical iPhone via macOS iPhone Mirroring in WKWebView (Safari impact is
-  unconfirmed). Next action: reproduce with the linked repro on that setup to
-  confirm real-world impact on supported platforms."
-- **Not planned (non-goal):** "Ready for maintainer review (`@adobe/react-spectrum`
-  V3). Suggested disposition: not planned (non-goal). The request asks for a new
-  feature on V3, which is maintenance-only with no new features. Next action:
-  confirm closing as not planned and point the reporter to `@react-spectrum/s2`
-  or `react-aria-components`."
-- **Author information:** "Needs author information (`react-aria-components`).
-  Suggested disposition: maintainer decision needed. The report does not include
-  steps that trigger the failure. Please provide the interaction sequence so a
-  maintainer can reproduce and evaluate it."
+Compact handoff structure (omit lines that do not apply):
+- `<Readiness> (<likely area>). Suggested disposition: <recommendation + contribution gate if contribution-dependent>.`
+- `<1–3 sentences: concise policy reason and decisive attributed evidence.>`
+- `Next action: <one specific maintainer decision, action, or focused author request>.`
+- `Unresolved decision: <only if the issue itself leaves a decision-changing question open>.`
 
 ## 6. Write the digest
 

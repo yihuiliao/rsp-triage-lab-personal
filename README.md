@@ -3,6 +3,8 @@
 Manually triage one issue or PR in `yihuiliao/rsp-triage-lab-personal` as a
 React Spectrum simulation. Each run posts one findings comment on that same
 item and uploads the detailed report as an Actions artifact.
+For issues, it also sets the native issue type to **Bug**, **Feature**, or
+**neither** (clears the existing type). PRs remain comment-only.
 Scheduling, backlog scans, persistent memory, and live labeling are not enabled.
 
 ## Policy
@@ -37,6 +39,13 @@ environment reach, and preserves essential reproduction prerequisites.
 Next actions address the observed behavior rather than adopting a proposed fix.
 Public comments omit empty categories and routine process bookkeeping.
 These synthesis requirements add no investigation calls.
+Issue classification uses the same evidence: **Bug** for broken existing
+behavior, **Feature** for new capabilities or intentional enhancements, and
+**neither** for questions, maintenance, other work, or an unclear distinction.
+Neither clears any existing type, including Task. Classification does not
+verify the reported behavior or require extra investigation. Reports and
+comments state the requested classification and reason, not an unconfirmed
+successful update. Existing labels are unchanged.
 Upstream calls default to zero, even for a named failing
 method or proposed fix. An optional single-file lookup may resolve an unanswered
 routing or readiness question, but cannot expand into cause or fix investigation.
@@ -88,7 +97,10 @@ Future bot-eligible labels still need a maintainer-approved allowlist.
 
 The existing Copilot inference credential (`COPILOT_GITHUB_TOKEN`) is still
 required. The agent uses read-only GitHub tools. Compiler-managed publishing
-jobs receive issue/PR comment permissions for this lab only. Organization
+jobs receive issue/PR comment and issue-type update permissions for this lab only.
+The issue-type safe output allows only Bug, Feature, or clearing the type,
+with at most one update on the selected item. Bug and Feature must already
+be enabled in the repository's available issue types. Organization
 Actions policy must permit those permissions. No upstream write credential
 is required. React Spectrum is public, so the default GitHub tools can read
 it without an additional upstream credential, subject to GitHub API policy
@@ -139,7 +151,8 @@ Runtime digests are not committed to `triage_support` or any other branch.
 The selected lab item also receives one concise findings comment, with a
 workflow-run link for the full digest. Existing comments are not edited or hidden.
 
-The workflow may comment only on the selected lab item. It cannot
+The workflow may comment only on the selected lab item and set or clear the
+native issue type only when that selected item is an issue. It cannot
 comment on related items or React Spectrum issues, change labels, assign users, close issues,
 create issues or PRs, or approve/merge PRs. Automatic GitHub issue creation
 is disabled, including failure reports; inspect Actions logs for failures.

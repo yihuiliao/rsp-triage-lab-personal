@@ -38,7 +38,7 @@ filter manual runs. Future entries need verified membership evidence:
 Issue triage separates readiness, policy-backed disposition recommendation,
 next action, and Bug/Feature classification. Using only evidence already read,
 it recommends **team investment candidate**, **contribution-dependent** (noting
-whether a PR fits policy constraints or needs API/design agreement first),
+whether a PR is ready for implementation or needs API/design agreement first),
 **not planned (non-goal)**, or **maintainer decision needed**. Active
 investment candidates are `@react-spectrum/s2`, `react-aria-components`,
 `react-aria` hooks, `react-stately`, `@internationalized/*`, and

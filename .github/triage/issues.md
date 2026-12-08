@@ -33,8 +33,8 @@ Treat missing evidence as unknown, never as a negative finding:
 
 Readiness, disposition, and Bug/Feature classification are separate decisions:
 - **Ready for maintainer review:** the request, expected outcome, and relevant
-  reproduction/environment context are sufficient for a maintainer to act.
-  State that no additional author information is needed. Stop gathering evidence.
+  reproduction/environment context are sufficient for a maintainer to act. Stop
+  gathering evidence.
 - **Needs author information:** identify one missing detail that blocks a useful
   handoff. Request only that missing detail in the comment, and request the
   `waiting for author` label through the workflow's allowlisted safe output
@@ -43,12 +43,23 @@ Readiness, disposition, and Bug/Feature classification are separate decisions:
   decision. Name the limitation; do not turn it into an author request or apply
   `waiting for author`.
 
-Missing template fields, an uninspected repro, or intentionally omitted source
-investigation do not by themselves block readiness. Feature and usage requests
-need only the context relevant to their request, not mandatory reproduction steps.
-Use a bounded upstream lookup only if it can resolve a blocking routing/readiness
-question—never to evaluate disposition, implementation risk, or support policy.
-Otherwise report the gap. Do not gather evidence just to enrich output.
+Missing non-blocking template fields, an uninspected linked reproduction, or
+intentionally omitted source investigation do not by themselves block
+readiness. For runtime, component, or interaction bug reports, however, require
+either a **linked reproduction** (e.g., StackBlitz, CodeSandbox, or minimal
+repo—uninspected links satisfy readiness without claiming they were verified to
+run) or **reproduction steps on the official docs**. Prose steps or an
+unrunnable code snippet alone (even with a detailed diagnosis) should be marked
+**Needs author information** (with `waiting for author`) to request a
+StackBlitz or docs repro. Feature requests, usage questions, documentation
+issues, and static/packaging/type bugs need only the context relevant to their
+request. If an issue is already clearly **Not planned (non-goal)** (such as a
+Spectrum V3 feature request or unsupported platform), do not ask for a
+reproduction—mark **Ready for maintainer review** and recommend **Not planned**.
+Use a bounded upstream lookup only if it can resolve a blocking
+routing/readiness question—never to evaluate disposition, implementation risk,
+or support policy. Otherwise report the gap. Do not gather evidence just to
+enrich output.
 
 ## 3. Recommend disposition and next action
 
@@ -73,11 +84,11 @@ scheduling. Do not estimate effort or assign severity/complexity ratings.
 ### Disposition options
 
 Apply the central boundary test: *"If a clean, well-tested PR arrived tomorrow,
-would the team maintain it?"* Evaluate in this order—check non-goals and
-downgrading signals before recommending team investment—and pick the
+would the team maintain it?"* Evaluate in the exact order below—check non-goals
+and incomplete readiness before recommending team investment—and pick the
 best-supported disposition so a maintainer can quickly confirm or override it.
-Reserve **Maintainer decision needed** for genuine policy or evidence
-ambiguity—not simply because a human must approve the decision.
+Reserve **Maintainer decision needed** for incomplete readiness or genuine
+policy/evidence ambiguity—not simply because a human must approve the decision.
 
 1. **Not planned (non-goal):** Would be declined even as a clean PR—never invite
    a contribution. Applies when evidence clearly shows:
@@ -94,11 +105,16 @@ ambiguity—not simply because a human must approve the decision.
      Preact, unsupported AT pairings, or shims for non-spec extension events).
    - Upstream OS, browser, AT, companion-tool, or third-party bugs with no safe
      universal fix.
-   - Disproportionate risk for synthetic/timing-only edge cases with no safe
-     bounded fix, working as intended, or already cleanly composable in userland.
+   - Synthetic/timing-only edge cases where context shows negligible real-world
+     impact and disproportionate risk with no safe bounded fix, working as
+     intended, or already cleanly composable in userland.
    When supported by existing evidence, name the alternative primitive,
    composition pattern, or upstream boundary.
-2. **Team investment candidate:** Recommend only when **all** of the following
+2. **Incomplete readiness → Maintainer decision needed:** If readiness is
+   **Needs author information** or **Assessment incomplete** (and step 1 did not
+   apply), stop here and recommend **Maintainer decision needed** until the
+   blocking detail or missing coverage is resolved.
+3. **Team investment candidate:** Recommend only when **all** of the following
    hold:
    - Affects an **active package** on a **standard supported OS/browser/input/AT
      path** (not a niche companion/remote/emulation input path where normal
@@ -109,28 +125,31 @@ ambiguity—not simply because a human must approve the decision.
      specs or automated linters/axe), regressions or broken supported contracts,
      broad impact, or active roadmap/design alignment.
    - Has **no practical userland workaround** and does **not** appear to be an
-     upstream OS, browser, AT, or third-party bug.
+     upstream OS, browser, AT, or third-party bug. Only treat something as a
+     practical workaround when it is a clean, supported app-level approach that
+     preserves intended behavior—never a diagnostic or control toggle that
+     disables core component behavior.
    Never recommend **Team investment candidate** if your next action still asks
    whether the environment or input path is in scope.
-3. **Contribution-dependent:** Valid and maintainable, but lower priority for
+4. **Contribution-dependent:** Valid and maintainable, but lower priority for
    core team time—for example, no internal/design driver, a practical userland
    workaround exists, niche parity/ergonomics, SemVer-gated cleanup, a Spectrum
    V3 bug fix, or a devtools/QA emulation or niche input edge case where normal
-   device usage works and a small, safe fix may still be acceptable. Always state
-   which contribution gate applies:
-   - *Within policy constraints:* opt-in, backward-compatible, bounded surface
-     area, and low ongoing maintenance risk on an active layer (or V3 bug fix).
-     Do not claim low risk when lifecycle or cross-component impact is unclear.
+   device usage works and a small, safe fix may still be acceptable. Choose
+   **exactly one** contribution gate (never combine both):
+   - *Ready for PR:* opt-in, backward-compatible, bounded surface area, and low
+     ongoing maintenance risk on an active layer (or V3 bug fix), following
+     existing patterns with no prior design/API discussion needed. Do not claim
+     low risk when lifecycle or cross-component impact is unclear.
    - *Needs agreement before coding:* sets cross-component API/naming precedent,
      involves a11y/focus/ARIA trade-offs, requires Spectrum Design visual/UX
-     sign-off, or changes shared interaction, platform-detection, layout math,
-     collection semantics, or SemVer compatibility.
-4. **Maintainer decision needed:** Use when evidence or policy genuinely cannot
-   distinguish between the options above—such as when readiness is **Needs author
-   information** or **Assessment incomplete**, environment or input-path support
-   is borderline/unconfirmed, or conflicting signals (for example, an upstream
-   OS quirk with unclear workaround safety) leave non-goal vs.
-   contribution-dependent vs. team investment unclear.
+     sign-off, or changes shared interaction, focus, platform-detection, layout
+     math, collection semantics, or SemVer compatibility.
+5. **Maintainer decision needed (ambiguity):** Use when evidence or policy
+   genuinely cannot distinguish between the options above—such as when
+   environment or input-path support is borderline/unconfirmed, or conflicting
+   signals (for example, an upstream OS quirk with unclear workaround safety)
+   leave non-goal vs. contribution-dependent vs. team investment unclear.
 
 ### Queue-removing outcomes and next action
 

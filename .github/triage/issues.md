@@ -73,53 +73,64 @@ scheduling. Do not estimate effort or assign severity/complexity ratings.
 ### Disposition options
 
 Apply the central boundary test: *"If a clean, well-tested PR arrived tomorrow,
-would the team maintain it?"* Recommend the best-supported disposition whenever
-policy signals clearly point to one, so a maintainer can quickly confirm or
-override it. Reserve **Maintainer decision needed** for genuine policy or
-evidence ambiguity—not simply because a human must approve the decision.
+would the team maintain it?"* Evaluate in this order—check non-goals and
+downgrading signals before recommending team investment—and pick the
+best-supported disposition so a maintainer can quickly confirm or override it.
+Reserve **Maintainer decision needed** for genuine policy or evidence
+ambiguity—not simply because a human must approve the decision.
 
-- **Team investment candidate:** Active package and supported environment, where
-  evidence points to concrete real-world user impact (especially in shared
-  primitives or core interactions), real accessibility/interaction barriers on
-  supported OS/browser/AT pairings (real AT behavior outweighs strict ARIA/APG
-  specs or automated linters/axe), regressions or broken supported contracts,
-  broad impact without a clean supported workaround, or active roadmap/design
-  alignment.
-- **Contribution-dependent:** Valid and maintainable, but lower priority for
-  core team time—for example, no internal/design driver, a viable workaround
-  exists, niche parity/ergonomics, SemVer-gated cleanup, a Spectrum V3 bug fix,
-  or a devtools/QA emulation edge case where real devices work and a small,
-  safe fix may still be acceptable. Always state which contribution gate applies:
-  - *Within policy constraints:* opt-in, backward-compatible, bounded surface
-    area, and low ongoing maintenance risk on an active layer (or V3 bug fix).
-    Do not claim low risk when lifecycle or cross-component impact is unclear.
-  - *Needs agreement before coding:* sets cross-component API/naming precedent,
-    involves a11y/focus/ARIA trade-offs, requires Spectrum Design visual/UX
-    sign-off, or changes shared interaction, platform-detection, layout math,
-    collection semantics, or SemVer compatibility.
-- **Not planned (non-goal):** Would be declined even as a clean PR—never invite
-  a contribution. Applies when evidence clearly shows:
-  - Accessibility regressions or UX anti-patterns (e.g., disabling a control
-    during active interaction, touch long-press tooltips, spec-only rewrites
-    that worsen real AT).
-  - Weakened safety invariants/diagnostics, test-only production props, or
-    exposing private internals without strong public need.
-  - Design-system layer violations (arbitrary styling/escape hatches in
-    Spectrum/S2 belong in React Aria or native elements; features on Spectrum V3
-    or deprecated/superseded components).
-  - Clearly unsupported environments/frameworks (below Baseline Widely
-    Available, deprecated runtimes such as CEP, unsupported frameworks such as
-    Preact, unsupported AT pairings, or shims for non-spec extension events).
-  - Upstream OS, browser, AT, or third-party bugs with no safe universal fix.
-  - Disproportionate risk for synthetic/timing-only edge cases with no safe
-    bounded fix, working as intended, or already cleanly composable in userland.
-  When supported by existing evidence, name the alternative primitive,
-  composition pattern, or upstream boundary.
-- **Maintainer decision needed:** Use only when evidence or policy genuinely
-  cannot distinguish between the options above—such as when readiness is
-  **Needs author information** or **Assessment incomplete**, environment support
-  is borderline, or conflicting signals leave team investment vs.
-  contribution-dependent vs. non-goal unclear.
+1. **Not planned (non-goal):** Would be declined even as a clean PR—never invite
+   a contribution. Applies when evidence clearly shows:
+   - Accessibility regressions or UX anti-patterns (e.g., disabling a control
+     during active interaction, touch long-press tooltips, spec-only rewrites
+     that worsen real AT).
+   - Weakened safety invariants/diagnostics, test-only production props, or
+     exposing private internals without strong public need.
+   - Design-system layer violations (arbitrary styling/escape hatches in
+     Spectrum/S2 belong in React Aria or native elements; features on Spectrum V3
+     or deprecated/superseded components).
+   - Clearly unsupported environments/frameworks (below Baseline Widely
+     Available, deprecated runtimes such as CEP, unsupported frameworks such as
+     Preact, unsupported AT pairings, or shims for non-spec extension events).
+   - Upstream OS, browser, AT, companion-tool, or third-party bugs with no safe
+     universal fix.
+   - Disproportionate risk for synthetic/timing-only edge cases with no safe
+     bounded fix, working as intended, or already cleanly composable in userland.
+   When supported by existing evidence, name the alternative primitive,
+   composition pattern, or upstream boundary.
+2. **Team investment candidate:** Recommend only when **all** of the following
+   hold:
+   - Affects an **active package** on a **standard supported OS/browser/input/AT
+     path** (not a niche companion/remote/emulation input path where normal
+     device usage works, and not an unconfirmed support boundary).
+   - Evidence points to concrete real-world user impact (especially in shared
+     primitives or core interactions), real accessibility/interaction barriers on
+     supported OS/browser/AT pairings (real AT behavior outweighs strict ARIA/APG
+     specs or automated linters/axe), regressions or broken supported contracts,
+     broad impact, or active roadmap/design alignment.
+   - Has **no practical userland workaround** and does **not** appear to be an
+     upstream OS, browser, AT, or third-party bug.
+   Never recommend **Team investment candidate** if your next action still asks
+   whether the environment or input path is in scope.
+3. **Contribution-dependent:** Valid and maintainable, but lower priority for
+   core team time—for example, no internal/design driver, a practical userland
+   workaround exists, niche parity/ergonomics, SemVer-gated cleanup, a Spectrum
+   V3 bug fix, or a devtools/QA emulation or niche input edge case where normal
+   device usage works and a small, safe fix may still be acceptable. Always state
+   which contribution gate applies:
+   - *Within policy constraints:* opt-in, backward-compatible, bounded surface
+     area, and low ongoing maintenance risk on an active layer (or V3 bug fix).
+     Do not claim low risk when lifecycle or cross-component impact is unclear.
+   - *Needs agreement before coding:* sets cross-component API/naming precedent,
+     involves a11y/focus/ARIA trade-offs, requires Spectrum Design visual/UX
+     sign-off, or changes shared interaction, platform-detection, layout math,
+     collection semantics, or SemVer compatibility.
+4. **Maintainer decision needed:** Use when evidence or policy genuinely cannot
+   distinguish between the options above—such as when readiness is **Needs author
+   information** or **Assessment incomplete**, environment or input-path support
+   is borderline/unconfirmed, or conflicting signals (for example, an upstream
+   OS quirk with unclear workaround safety) leave non-goal vs.
+   contribution-dependent vs. team investment unclear.
 
 ### Queue-removing outcomes and next action
 

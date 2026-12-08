@@ -198,7 +198,8 @@ versions merely to increase confidence. Leave unsupported regression claims
 unverified instead of tracing history. Stop earlier when the recommendation
 is clear. Do not execute code or tests to confirm source findings.
 Do not claim complete discussion or diff coverage if it was truncated.
-For issues, keep the report within 300 words and the comment within 100 words.
+For issues, keep the report within 300 words. Aim for roughly 100-150 words in
+the comment, allowing more when needed for clarity or material caveats.
 For PRs, keep the complete report within 250 words and the comment within 100 words.
 These limits do not permit omitted caveats or invented evidence.
 

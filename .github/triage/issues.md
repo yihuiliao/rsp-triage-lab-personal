@@ -131,6 +131,8 @@ Preserve existing labels unless the available evidence supports removal.
 Use short, plain English as specified in the workflow.
 Preserve exact identifiers, labels, links, and marked evidence quotations.
 Do not perform a formal language conformance review or claim verified tests.
+Write for maintainers, not for the agent: apply policy instructions without
+repeating them as advice such as "keep the hardware prerequisite".
 
 Write `.github/triage/tmp-digests/triage-item-NUMBER-YYYY-MM-DD.md` with the
 validated item number and UTC date. Trusted setup creates its directory.
@@ -155,17 +157,41 @@ Do not claim complete discussion coverage if access or pagination was incomplete
 Do not present intentionally omitted source/test work as verified.
 
 Upload this one report through `upload_artifact` and post one summary through
-`add_comment` on the selected lab issue. Keep the comment within 100 words,
-under 10,000 characters, and at most 40 links. Lead with the disposition,
-likely component when supported, decisive evidence, and behavior-focused next
-action when supported. A ready disposition needs no invented next action.
-Preserve material environment distinctions and essential reproduction
-prerequisites without repeating the full steps. Include decision-changing uncertainty,
-read-only upstream access status, and a workflow-run link to the full artifact.
-Include labels and regression status in either output only when decision-relevant.
-Omit empty categories such as "no labels proposed", generic statements that
-template fields are present, and routine discussion-coverage bookkeeping.
-Keep material coverage gaps explicit; put routine coverage details in Run notes.
-Useful component routing belongs in the comment; process bookkeeping does not.
+`add_comment` on the selected lab issue. Aim for roughly 100-150 words, but allow
+more when needed for clarity or material caveats. Keep it under 10,000 characters
+and at most 40 links. Use this compact comment pattern, not a category checklist:
+
+- Disposition, author-information need (or inability to determine it), and likely
+  component when supported.
+- Decisive attributed evidence: name the reported observed environment and user
+  impact. Distinguish expected reach from observed behavior when material.
+- One behavior-focused next action when supported, including essential
+  prerequisites. Combine reproduction and the behavior to confirm in one action.
+  A ready disposition needs no invented next action.
+- Material uncertainty, source/repro inspection limits, whether upstream was
+  accessed (read-only if so), and a workflow-run link to the full digest.
+
+Keep routine process details in Run notes. Omit empty categories such as
+"no labels proposed" and irrelevant regression status from both outputs.
+Include label proposals or regression status only when they affect the decision.
+
+Example of tone and structure, using the iPhone Mirroring scenario. Use only
+the current issue's evidence and actual access status; replace the example's
+facts and workflow-run URL rather than copying them into unrelated reports:
+
+> **Ready for maintainer review; no additional author information needed.**
+> Likely component: React Aria outside-interaction handling (`useInteractOutside` /
+> `useOverlay`).
+>
+> The reporter observed inside clicks dismissing overlays in Capacitor's iOS
+> WKWebView under macOS iPhone Mirroring. Their event trace shows a root-targeted
+> mouse press before the real touch; finger taps reportedly work normally.
+>
+> **Next action:** use the linked reproduction on a physical mirrored iPhone to
+> confirm the premature dismissal. Safari impact remains unconfirmed.
+>
+> Upstream source and the reproduction were not inspected; the reported cause
+> and workaround remain unverified. [Full digest/run](WORKFLOW_RUN_URL).
+
 The independent draft artifact is unreviewed and does not prove publication.
 Do not claim upload success before the safe output executes.

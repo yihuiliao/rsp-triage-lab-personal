@@ -103,8 +103,10 @@ The main-agent cap remains 50 AI credits; threat detection has a separate
 
 Optional issue lookups permit at most three upstream GitHub calls: SHA lookup,
 at most one code search, and at most one source or documentation file read.
-Issue reports are limited to
-300 words and comments to 100 words. Optional PR lookups also permit at most
+Issue reports are limited to 300 words. Issue comments aim for roughly
+100-150 words, allowing more for clarity or material caveats, and use a compact
+disposition/evidence/next-action/limits pattern rather than a category checklist.
+Optional PR lookups also permit at most
 three upstream calls, including the SHA lookup and at most one code search.
 PR reports are limited to 250 words and comments to 100 words.
 The agent must stop sooner when it has enough evidence and finalize at the

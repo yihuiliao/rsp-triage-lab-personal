@@ -273,7 +273,9 @@ For issues only, follow the issue policy's classification rules and call
 to `Bug`, `Feature`, or the empty string `""` for neither. Neither clears any
 existing issue type; do not assign `Task` or create a type. Include the
 requested classification and a short evidence-based reason in the report
-and comment. A safe-output request is not proof of execution: do not claim
+only, not the public comment. Do not repeat native issue-type metadata or
+announce absent label proposals in the comment.
+A safe-output request is not proof of execution: do not claim
 the type was changed before the safe output executes. Do not request
 `set_issue_type` for PRs, even for related issues.
 

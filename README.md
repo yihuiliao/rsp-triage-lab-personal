@@ -37,15 +37,19 @@ not a restated issue. Using evidence already read, the handoff names the likely
 component when supported, distinguishes reported observations from expected
 environment reach, and preserves essential reproduction prerequisites.
 Next actions address the observed behavior rather than adopting a proposed fix.
+When the reporter asks for an approach decision or offers a PR pending feedback,
+the handoff names that decision and its reported constraints instead of
+defaulting to reproduction.
 Public comments omit empty categories and routine process bookkeeping.
 These synthesis requirements add no investigation calls.
 Issue classification uses the same evidence: **Bug** for broken existing
 behavior, **Feature** for new capabilities or intentional enhancements, and
 **neither** for questions, maintenance, other work, or an unclear distinction.
 Neither clears any existing type, including Task. Classification does not
-verify the reported behavior or require extra investigation. Reports and
-comments state the requested classification and reason, not an unconfirmed
-successful update. Existing labels are unchanged.
+verify the reported behavior or require extra investigation. The digest alone
+records the requested classification and reason, not an unconfirmed successful
+update. Public comments do not repeat issue-type metadata or announce absent
+label proposals. Existing labels are unchanged.
 Upstream calls default to zero, even for a named failing
 method or proposed fix. An optional single-file lookup may resolve an unanswered
 routing or readiness question, but cannot expand into cause or fix investigation.

@@ -6,9 +6,9 @@ item and uploads the detailed report as an Actions artifact.
 For issues with a known classification, it also sets the native issue type to
 **Bug**, **Feature**, or **neither** (clears the existing type). Uncertain
 classifications preserve the current type. When an issue's readiness is
-**Needs author information**, it also applies the allowlisted
-`waiting for author` label (skipping if already present). PRs remain
-comment-only. Scheduling, backlog scans, persistent memory, and general live
+**Needs author information** or a PR's outcome is **Needs author action**, it
+also applies the allowlisted `waiting for author` label (skipping if already
+present). Scheduling, backlog scans, persistent memory, and general live
 labeling are not enabled.
 
 ## Policy
@@ -72,17 +72,31 @@ unchanged. Issue discussion is bounded to two pages of 30 comments, preferring
 the first and last pages when a total is already known, and identifying omitted
 coverage. Issues do not trigger label discovery.
 
-PR triage focuses on readiness, component routing, concrete risks visible in
-the inspected diff, and one specific next action. It recommends **ready for
-review**, **needs author information**, or **needs specialist review**, not
-approval or verified correctness. It starts with the description, changed
-files, review status, and unresolved feedback. Discussion, review-feedback,
-and diff listings are limited to two pages each; large or incomplete assessments
-identify the gap and recommend focused review. It does not review every line,
-search duplicates, broadly discover related items, or look up labels by default.
-Directly linked lab issues are read only when their decisions affect the result.
-Upstream reads default to zero and require a named question that could change
-the disposition, routing, or next action. Only the source needed for that
+PR triage pairs deterministic pre-checks in
+[pr-signals.js](.github/triage/pr-signals.js) (invoked from `pre-agent-steps`
+and reusable in a separate GitHub Action) with policy-backed agent judgment in
+[pull-requests.md](.github/triage/pull-requests.md). Deterministic signals cover
+draft state, merge conflicts, failing CI/CLA checks (treating unconfigured lab
+checks as `not_configured`), unaddressed `CHANGES_REQUESTED` reviews, accidental
+diff hygiene (file-mode flips and lockfile edits without manifest changes), diff
+size, touched packages, test/story/API/design/core path flags, and parsed linked
+issues. The agent evaluates PRs in strict precedence order—**clear policy
+non-goals** → **deterministic blockers** → **unagreed policy/API/design/semantic
+trade-offs** (checking directly linked issues in the lab repo or
+`adobe/react-spectrum` for prior agreement) → **non-deterministic readiness
+blockers** → **incomplete assessment** → **specialist escalation** → **ready for
+review**—and outputs **Ready for review**, **Needs author action** (applying
+`waiting for author`), **Needs policy/design decision**, **Needs specialist
+review**, or **Assessment incomplete**. Non-blocking flags (missing manual
+browser/OS/AT matrix, missing story, coherent large PR, suspected root-cause
+mismatch) are surfaced for reviewers without bouncing the PR.
+
+Discussion, review-feedback, and diff listings are limited to two pages each,
+and linked-issue agreement checks are bounded to at most two directly linked
+issues (at most two comment pages each). It does not review every line, search
+duplicates, broadly discover related items, or perform label discovery.
+Upstream code reads default to zero and require a named question that could
+change the outcome, routing, or next action. Only the source needed for that
 question is inspected; routine source/test/doc inspection is not required.
 The workflow can read `adobe/react-spectrum` through read-only GitHub tools.
 Issue lookups cover only one source or documentation file; PR reads may also
@@ -104,7 +118,8 @@ issue-type update permissions for this lab only.
 The issue-type safe output allows only Bug, Feature, or clearing the type,
 with at most one update on the selected item. The label safe output allows only
 `waiting for author` (at most one addition on the selected issue when readiness
-is **Needs author information**). Bug and Feature must already
+is **Needs author information**, or on the selected PR when the outcome is
+**Needs author action**). Bug and Feature must already
 be enabled in the repository's available issue types. Organization
 Actions policy must permit those permissions. No upstream write credential
 is required. React Spectrum is public, so the default GitHub tools can read
@@ -119,12 +134,11 @@ The main-agent cap remains 50 AI credits; threat detection has a separate
 
 Optional issue lookups permit at most three upstream GitHub calls: SHA lookup,
 at most one code search, and at most one source or documentation file read.
-Issue reports are limited to 350 words. Issue comments aim for roughly
-100-150 words, allowing more for clarity or material caveats, and use a compact
-disposition/evidence/next-action/limits pattern rather than a category checklist.
-Optional PR lookups also permit at most
-three upstream calls, including the SHA lookup and at most one code search.
-PR reports are limited to 250 words and comments to 100 words.
+Optional PR code lookups also permit at most three upstream calls, including
+the SHA lookup and at most one code search. Both issue and PR reports are
+limited to 350 words, and comments aim for roughly 100-150 words (allowing
+slightly more for clarity or material caveats) using a compact, self-contained
+handoff pattern without routine bookkeeping or digest/Actions links.
 The agent must stop sooner when it has enough evidence and finalize at the
 first 80% budget warning. Missing evidence must remain explicit; these
 instructions do not establish completeness or deterministically enforce
@@ -152,15 +166,14 @@ Download the digest artifact from the completed run. Its file is
 `triage-item-NUMBER-YYYY-MM-DD.md`, dated in UTC. Artifacts are configured for
 seven-day retention, subject to repository/organization retention settings.
 Runtime digests are not committed to `triage_support` or any other branch.
-The selected lab item also receives one concise findings comment.
-PR comments include a workflow-run link for the full digest; issue comments
-do not add that link in the agent-written body. The generated footer may still
-link to the run. Existing comments are not edited or hidden.
+The selected lab item also receives one concise, self-contained findings
+comment; the generated Actions footer may still link to the run. Existing
+comments are not edited or hidden.
 
 The workflow may comment only on the selected lab item, set or clear the
 native issue type only when that selected item is an issue, and add only the
 allowlisted `waiting for author` label when issue readiness is **Needs author
-information**. It cannot
+information** or PR outcome is **Needs author action**. It cannot
 comment on related items or React Spectrum issues, remove labels or apply other
 labels, assign users, close issues,
 create issues or PRs, or approve/merge PRs. Automatic GitHub issue creation

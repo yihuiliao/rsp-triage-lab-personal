@@ -35,35 +35,41 @@ Evaluate readiness, disposition, and Bug/Feature classification separately,
 applying the explicit precedence rules below:
 - **Ready for maintainer review:** the request, expected outcome, and relevant
   reproduction/environment context are sufficient for a maintainer to act. Stop
-  gathering evidence.
+  gathering evidence unless a bounded upstream lookup is still needed for a
+  blocking factual question below.
 - **Needs author information:** identify one missing detail that blocks a useful
   handoff. Request only that missing detail in the comment, and request the
   `waiting for author` label through the workflow's allowlisted safe output
   (skip if already present).
 - **Assessment incomplete:** access or discussion coverage prevents a readiness
-  decision. Name the limitation; do not turn it into an author request or apply
+  decision—including when a required detail (such as a reproduction) is missing
+  from the pages read but could plausibly appear on skipped middle comment
+  pages. Name the limitation; do not turn it into an author request or apply
   `waiting for author`.
 
 Missing non-blocking template fields, an uninspected linked reproduction, or
 intentionally omitted source investigation do not by themselves block
-readiness. For runtime, component, or interaction bug reports, however, require
+readiness. For runtime or interaction behavior bug reports, however, require
 a **linked reproduction** (e.g., StackBlitz, CodeSandbox, or minimal
 repo—uninspected links satisfy readiness without claiming they were verified to
 run), **reproduction steps on the official docs**, or **an official Storybook
 story** (naming the specific story and steps to reproduce). Prose steps or an
 unrunnable code snippet alone (even with a detailed diagnosis) should be marked
 **Needs author information** (with `waiting for author`) to request a
-StackBlitz, docs, or Storybook repro. Feature requests, usage questions,
-documentation issues, and static/packaging/type bugs need only the context
-relevant to their request. Do not ask for a reproduction when the issue is
-already clearly **Not planned (non-goal)** (such as a Spectrum V3 feature
-request or unsupported platform), clearly **already resolved** or a
-**duplicate** in the read discussion, or appears to be a **security
-vulnerability**—mark **Ready for maintainer review** and recommend the
-corresponding outcome. Use a bounded upstream lookup only to confirm a blocking
-factual question (such as which package or layer an ambiguously named component
-belongs to)—never to investigate root cause, fix viability, or implementation
-risk. Otherwise report the gap. Do not gather evidence just to enrich output.
+StackBlitz, docs, or Storybook repro—unless unread discussion pages could
+plausibly contain it, in which case mark **Assessment incomplete**. Feature
+requests, usage questions, documentation issues, and static/packaging/type-only
+bugs (including component TypeScript/prop type bugs) need only the context
+relevant to their request. Do not ask for a reproduction when the issue appears
+to be a **security vulnerability**, is already clearly **Not planned
+(non-goal)** (such as a Spectrum V3 feature request or unsupported platform),
+or is clearly **already resolved** or a **duplicate** in the read issue body or
+discussion—mark **Ready for maintainer review** and recommend the corresponding
+outcome. Use a bounded upstream lookup (even after readiness is met) only to
+confirm a blocking factual question that changes the recommendation—such as
+which package or layer an ambiguously named component belongs to—never to
+investigate root cause, fix viability, or implementation risk. Otherwise report
+the gap and stop. Do not gather evidence just to enrich output.
 
 ## 3. Recommend disposition and next action
 
@@ -88,13 +94,18 @@ scheduling. Do not estimate effort or assign severity/complexity ratings.
 ### Disposition options
 
 Apply the central boundary test: *"If a clean, well-tested PR arrived tomorrow,
-would the team maintain it?"* Evaluate in the exact order below—check non-goals
-and incomplete readiness before recommending team investment—and pick the
-best-supported disposition so a maintainer can quickly confirm or override it.
-Reserve **Maintainer decision needed** for incomplete readiness or genuine
-policy/evidence ambiguity—not simply because a human must approve the decision.
+would the team maintain it?"* Evaluate in the exact order below—check security
+reports, non-goals, closure status, and incomplete readiness before recommending
+team investment—and pick the best-supported disposition so a maintainer can
+quickly confirm or override it. Reserve **Maintainer decision needed** for
+security/closure confirmation, incomplete readiness, or genuine policy/evidence
+ambiguity—not simply because a human must approve the decision.
 
-1. **Not planned (non-goal):** Would be declined even as a clean PR—never invite
+1. **Security report → Maintainer decision needed:** If the report appears to
+   be a **security vulnerability**, stop here (even if it involves a non-goal
+   or unsupported environment) and recommend moving to the private security
+   reporting process.
+2. **Not planned (non-goal):** Would be declined even as a clean PR—never invite
    a contribution. Applies when evidence clearly shows:
    - Accessibility regressions or UX anti-patterns (e.g., disabling a control
      during active interaction, touch long-press tooltips, spec-only rewrites
@@ -115,11 +126,18 @@ policy/evidence ambiguity—not simply because a human must approve the decision
      existing primitives in userland.
    When supported by existing evidence, name the alternative primitive,
    composition pattern, or upstream boundary.
-2. **Incomplete readiness → Maintainer decision needed:** If readiness is
-   **Needs author information** or **Assessment incomplete** (and step 1 did not
-   apply), stop here and recommend **Maintainer decision needed** until the
-   blocking detail or missing coverage is resolved.
-3. **Team investment candidate:** Recommend only when **all** of the following
+3. **Already resolved or duplicate → Maintainer decision needed:** Stop here if
+   the already-read issue body or discussion explicitly establishes that the
+   issue is **already resolved** or a **duplicate** (a bare link alone does not
+   confirm resolution or duplication without reading the target—attribute
+   unconfirmed claims instead). Do not search the backlog or codebase to check
+   for duplicates or fixes.
+4. **Incomplete readiness → Maintainer decision needed:** If readiness is
+   **Needs author information** or **Assessment incomplete** (and steps 1–3 did
+   not apply), stop here and recommend **Maintainer decision needed** until the
+   blocking detail or missing coverage is resolved (even if a practical
+   workaround is also mentioned).
+5. **Team investment candidate:** Recommend only when **all** of the following
    hold:
    - Affects an **active package** on a **standard supported OS/browser/input/AT
      path** (not a niche companion/remote/emulation input path where normal
@@ -138,35 +156,26 @@ policy/evidence ambiguity—not simply because a human must approve the decision
      because a workaround or upstream cause has not been ruled out.
    Never recommend **Team investment candidate** if your next action still asks
    whether the environment or input path is in scope.
-4. **Contribution-dependent:** Valid, reasonable, and maintainable, but lower
-   priority for core team time—for example, no internal/design driver, a bug or
-   enhancement where a practical userland workaround exists, niche
-   parity/ergonomics, SemVer-gated cleanup, a Spectrum V3 bug fix, or a
-   devtools/QA emulation or niche input edge case where normal device usage
-   works and a small, safe fix may still be acceptable. If the request clearly
-   needs API, accessibility, Spectrum Design, or shared-core agreement before
-   coding, note that in the next action rather than assuming a PR is ready to
-   open.
-5. **Maintainer decision needed (ambiguity):** Use when evidence or policy
+6. **Contribution-dependent:** Valid, reasonable, and maintainable, but lower
+   priority for core team time—for example, no internal/design driver, a valid
+   documentation fix, a bug or enhancement where a practical userland
+   workaround exists, niche parity/ergonomics, SemVer-gated cleanup, a Spectrum
+   V3 bug fix, or a confirmed-in-scope devtools/QA emulation or niche input
+   edge case where normal device usage works and a small, safe fix may still be
+   acceptable. If the request clearly needs API, accessibility, Spectrum Design,
+   or shared-core agreement before coding, note that in the next action rather
+   than assuming a PR is ready to open.
+7. **Maintainer decision needed (ambiguity):** Use when evidence or policy
    genuinely cannot distinguish between the options above—such as when
-   environment or input-path support is borderline/unconfirmed, or conflicting
-   signals (for example, an upstream OS quirk with unclear workaround safety)
-   leave **Not planned** vs. **Contribution-dependent** unclear.
+   environment or input-path support is borderline or unconfirmed (which takes
+   precedence over the niche-input example in step 6), or conflicting signals
+   (for example, an upstream OS quirk with unclear workaround safety) leave
+   **Not planned** vs. **Contribution-dependent** unclear.
 
-### Queue-removing outcomes and next action
+### Escalation and next action
 
-If existing discussion or direct links already show the issue is **already
-resolved**, a **duplicate**, solvable with **usage guidance / workaround**, or
-a **documentation fix**, reflect that in the policy reason and next action
-without searching the backlog or codebase: use **Not planned** when clearly
-working as intended or when a feature/usage request is cleanly solvable with
-existing primitives in userland, **Contribution-dependent** for a valid
-documentation fix or a bug with a practical userland workaround, or
-**Maintainer decision needed** to confirm closure as already resolved or
-duplicate. If a report suggests severe accessibility or data-loss impact, flag
-it for prompt maintainer review without spending extra reads to verify
-severity; if it appears to be a security vulnerability, recommend moving to the
-private security reporting process.
+If a report suggests severe accessibility or data-loss impact, flag it for
+prompt maintainer review without spending extra reads to verify severity.
 
 For the next action, prioritize the blocking author request (when readiness is
 **Needs author information**), or otherwise the reporter's actual question. On
@@ -188,8 +197,10 @@ in the issue to select a type:
 - **Feature:** a new capability or intentional enhancement.
 - **Neither:** clearly a usage question, maintenance task, or other work outside
   Bug/Feature. This clears the current type, including Task.
-- **Uncertain:** insufficient evidence to distinguish the above. Preserve the
-  current type by skipping the type update, even if the current type is unknown.
+- **Uncertain:** insufficient evidence to distinguish the above, or an issue
+  that equally requests both a bug fix and a separate new capability with no
+  clear primary request. Preserve the current type by skipping the type update,
+  even if the current type is unknown.
 
 Classification does not determine readiness or disposition, and does not justify
 extra reads. Record the classification and reason in the digest only. The
@@ -210,14 +221,15 @@ Write a short, self-contained maintainer handoff in plain English:
   wording: attribute proposed causes and fixes to the reporter, and write "no
   practical workaround is evident in the report" rather than stating there is
   no workaround.
-- End with one specific next action (or focused author request), omitting the
-  line when readiness and disposition alone are sufficient. When readiness is
-  **Needs author information**, address the author directly in the
+- Include an `Unresolved decision:` line only when the issue or read discussion
+  itself leaves a decision-changing question open; never invent unmentioned
+  browsers, platforms, or scenarios.
+- End with one specific `Next action:` (or focused author request), omitting
+  the line when readiness and disposition alone are sufficient. When readiness
+  is **Needs author information**, address the author directly in the
   `Next action:` line (for example, "Please share..." or "Please provide...")
   rather than phrasing the request in the third person. When recommending
-  **Not planned**, do not invite a PR. Include an unresolved decision or caveat
-  only when the issue or read discussion itself leaves a decision-changing
-  question open; never invent unmentioned browsers, platforms, or scenarios.
+  **Not planned**, do not invite a PR.
 
 Before finalizing the comment, check: does this handoff explain the
 recommendation and identify the decision that moves the issue forward, rather
@@ -232,16 +244,17 @@ body; leave the generated footer unchanged.
 Compact handoff structure (omit lines that do not apply):
 - `<Readiness> (<likely area>). Suggested disposition: <recommendation>.`
 - `<1–3 sentences: concise policy reason and decisive attributed evidence.>`
-- `Next action: <one specific maintainer decision, action, or focused author request>.`
 - `Unresolved decision: <only if the issue itself leaves a decision-changing question open>.`
+- `Next action: <one specific maintainer decision, action, or focused author request>.`
 
 ## 6. Write the digest
 
 Use the workflow's report path and word limit, with these sections:
 - **Decision:** readiness (and whether `waiting for author` was requested),
-  suggested disposition, policy reason, next action, unresolved decision or
-  material caveat, and classification rationale (including a skipped update for
-  uncertainty). State any coverage or access gaps and whether they forced
+  suggested disposition, policy reason, next action (if any), unresolved
+  decision or material caveat (if any), and classification rationale (including
+  a skipped update for uncertainty). Omit absent optional fields or state none
+  explicitly. State any coverage or access gaps and whether they forced
   **Assessment incomplete** or left the recommendation unchanged.
 - **Evidence / blocking gaps:** minimal issue/comment citations, attributed claims,
   and the one blocking gap if present. Omit empty categories.

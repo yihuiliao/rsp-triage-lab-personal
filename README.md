@@ -31,7 +31,13 @@ filter manual runs. Future entries need verified membership evidence:
 
 Issue triage reduces maintainer work or uncertainty. Reports lead with a
 concrete disposition, decision-relevant evidence, and a specific next action,
-not a restated issue. Upstream calls default to zero, even for a named failing
+not a restated issue. Using evidence already read, the handoff names the likely
+component when supported, distinguishes reported observations from expected
+environment reach, and preserves essential reproduction prerequisites.
+Next actions address the observed behavior rather than adopting a proposed fix.
+Public comments omit empty categories and routine process bookkeeping.
+These synthesis requirements add no investigation calls.
+Upstream calls default to zero, even for a named failing
 method or proposed fix. An optional single-file lookup may resolve an unanswered
 routing or readiness question, but cannot expand into cause or fix investigation.
 Reports distinguish reporter claims, source-verified findings, and unknowns.

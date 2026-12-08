@@ -22,14 +22,21 @@ external URL retrieval, or sub-agents are allowed.
 ## Evidence and cost
 
 Use the issue title, body, labels, and available discussion as primary evidence.
-Check sufficiency first. If the report has enough context for a maintainer to
-act, state that no additional author information is needed and give the next
-action. Finalize immediately. Do not seek extra evidence, invent gaps, suggest
-optional improvements, or perform upstream lookups just to add value.
-Complete only the required report and publication steps.
-This stop rule takes precedence over optional assessment instructions below.
-Otherwise identify one blocking gap. Request information or use one bounded
-lookup only when it can resolve that gap. Do not assemble an improvement list.
+After reading the available discussion within the limit below, check sufficiency:
+- If the report has enough context for a maintainer to act, stop evidence
+  gathering. State that no additional author information is needed. Use only
+  evidence already read to write the handoff and publish the required outputs.
+  Do not perform optional lookups, including source or label discovery.
+- Otherwise identify one blocking gap. Request the missing author information
+  in the report/comment, or use one bounded lookup only if it can resolve that
+  gap. If access or coverage limits prevent a decision, report that limit;
+  do not turn it into an author request. Do not assemble an improvement list.
+
+The handoff identifies the likely component when supported, decisive evidence,
+material scope distinctions, and a next action when one is supported.
+Writing this handoff is required synthesis, not permission for more investigation.
+Do not seek extra evidence, invent gaps, or suggest optional improvements just
+to enrich it. This stop rule takes precedence over optional assessments below.
 Enough context means a clear problem or request, its expected outcome, and
 the relevant reproduction and environment details for that issue type.
 Do not require every template field when it does not affect the decision.
@@ -66,17 +73,24 @@ The call budget and early-stop rules are agent instructions, not new permissions
 
 1. **Disposition and next action:** recommend ready for maintainer review,
    a focused PR, specific maintainer investigation, or author information.
+   State whether additional author information is needed, or whether access
+   or coverage limits prevent that determination.
    "Ready for maintainer review; no additional author information needed" is
-   a complete disposition when no specific action remains.
+   sufficient when the evidence supports no more specific next action.
    If an action remains, name the behavior or blocking gap it must address.
+   Frame it around the observed behavior, not adoption of the reporter's fix.
+   When reproduction is the next maintainer step, retain essential prerequisites
+   already supplied, such as physical hardware or a special input mode.
+   Recommend that step; do not execute it or request redundant author confirmation.
    Do not invent work merely to make the recommendation more specific.
-   Classify the issue and identify its likely component as supporting context.
+   Identify the likely component from the report when supported, marked as
+   proposed routing rather than verified ownership. Do not look up an owner.
 2. **Evidence and readiness:** assess reproduction steps, expected/actual
    behavior, and relevant package version, browser, or OS information.
    Use evidence already read within the discussion limit before asking for more.
    Do not request confirmation of browser, OS, version, or steps already stated.
    Ask only for information needed to change the next action.
-   If none is needed, state that no additional author information is needed.
+   Missing author information blocks readiness only if it changes the next action.
    An external reproduction is **provided but not inspected**, not absent or
    verified runnable. Readiness is an initial information assessment, not proof
    of correctness or that the issue is not a duplicate.
@@ -84,8 +98,11 @@ The call budget and early-stop rules are agent instructions, not new permissions
    Do not turn a reporter's diagnosis or test result into a verified finding.
 3. **Impact and handoff:** describe the affected interaction and user
    consequence from evidence. Keep version/browser reach unknown unless supported.
+   Distinguish environments the reporter observed from those merely expected
+   to be affected; do not generalize a WKWebView report to confirmed Safari impact.
    Summarize a proposed fix only if it helps the handoff; mark it unverified.
-   Skip test suggestions and optional handoff advice for an actionable issue.
+   Do not add test plans or optional improvement lists. A supported next
+   maintainer action, including reproduction, is not optional handoff advice.
    Do not discover test locations or invent file paths.
    Leave cause, contract checks, and implementation decisions to the maintainer.
 4. **Regression, only when decision-relevant:** use evidence already read.
@@ -94,12 +111,14 @@ The call budget and early-stop rules are agent instructions, not new permissions
    Cite and attribute that evidence; do not imply you reproduced it.
    **Reported** means someone says it worked before, but supporting details
    are missing. Request the missing comparison only if it changes disposition.
-   Otherwise record "reported" without requesting more information.
+   Otherwise, if regression affects the decision, record "reported" without
+   requesting more information; omit it when irrelevant.
    **Not established** means no evidence of prior working behavior. It does
    not mean "not a regression". Propose `regression` only when supported.
 5. **Labels, only when decision-relevant:** do not perform label discovery by
-   default. If a label proposal affects the handoff, check the lab label list
-   once and identify proposed labels that do not exist.
+   default. Only if the sufficiency check permits further evidence gathering
+   and a label proposal could resolve the blocking routing/readiness gap,
+   check the lab label list once and identify proposed labels that do not exist.
    Do not create labels or claim they changed.
 
 Use `waiting on author` only for a specific missing author action, not merely
@@ -117,12 +136,16 @@ Write `.github/triage/tmp-digests/triage-item-NUMBER-YYYY-MM-DD.md` with the
 validated item number and UTC date. Trusted setup creates its directory.
 Keep the complete report within 300 words and use this compact structure:
 
-- **Decision:** disposition and next action, or no additional author information
-  needed. Include any gap that prevents a readiness decision.
+- **Decision:** disposition and whether additional author information is needed
+  or cannot yet be determined.
+  Add the likely component and behavior-focused next action when supported.
+  Include any incomplete assessment or access limit, and state whether it
+  prevents a readiness decision.
 - **Evidence / blocking gaps:** the minimum evidence supporting that decision,
   with attributed claims and a blocking gap only if one exists.
   Include impact, regression, or label proposals only when they affect the
-  decision. Do not repeat the reproduction or fill optional categories.
+  decision. Retain essential reproduction prerequisites, not the full steps.
+  Do not fill optional categories.
 - **Run notes:** linked selected issue, incomplete discussion or access limits,
   and whether upstream was read. Include the lookup question, source SHA,
   and inspected coverage if used. State if the ref differs from the reported ref.
@@ -134,9 +157,15 @@ Do not present intentionally omitted source/test work as verified.
 Upload this one report through `upload_artifact` and post one summary through
 `add_comment` on the selected lab issue. Keep the comment within 100 words,
 under 10,000 characters, and at most 40 links. Lead with the disposition,
-decision-relevant evidence, and concrete next action. Include decision-changing uncertainty,
+likely component when supported, decisive evidence, and behavior-focused next
+action when supported. A ready disposition needs no invented next action.
+Preserve material environment distinctions and essential reproduction
+prerequisites without repeating the full steps. Include decision-changing uncertainty,
 read-only upstream access status, and a workflow-run link to the full artifact.
 Include labels and regression status in either output only when decision-relevant.
-Do not fill the comment with routing or process bookkeeping.
+Omit empty categories such as "no labels proposed", generic statements that
+template fields are present, and routine discussion-coverage bookkeeping.
+Keep material coverage gaps explicit; put routine coverage details in Run notes.
+Useful component routing belongs in the comment; process bookkeeping does not.
 The independent draft artifact is unreviewed and does not prove publication.
 Do not claim upload success before the safe output executes.

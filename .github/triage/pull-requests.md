@@ -42,9 +42,10 @@ Do not search duplicates or broadly discover related items.
 Do not infer reviewer assignments or notifications. Labels and next steps
 are recommendations only; do not perform label discovery by default.
 
-Make zero upstream calls by default. Write the initial report first.
+Make zero upstream calls by default.
 Only consult upstream for a named question whose answer could change the
-disposition, routing, or next action. Record that question before the lookup.
+disposition, routing, or next action. Before that lookup, record the question
+and known limits in an initial report, following the workflow's report lifecycle.
 Use at most three upstream GitHub calls total, including one `get_commit`
 to resolve `adobe/react-spectrum`'s `main` SHA, at most one code search,
 and pinned file reads through `get_file_contents`.
@@ -55,8 +56,8 @@ Pin lab source reads separately if used. Upstream context does not establish
 that the lab PR applies cleanly or that tests passed.
 
 Stop once the evidence supports an actionable recommendation.
-At the first 80% budget warning or time/turn warning, stop investigation and
-finalize the report and safe-output requests.
+Follow the workflow's warning and completion procedure, creating the report if
+absent rather than assuming a draft exists.
 State incomplete discussion, diff, or attempted source coverage explicitly.
 Routine upstream inspection is intentionally out of scope, not a readiness
 blocker. If a necessary lookup fails, report the unanswered question and
@@ -77,8 +78,8 @@ item number and UTC date. Use this compact structure:
 - **Run notes:** selected PR and workflow-run links, coverage limits, and upstream
   access status. Include the lookup question and source SHA only if used.
 
-Trusted setup creates the report directory. Write an initial partial report
-before optional investigation, then update that same file.
+Without an upstream lookup, write the final report once. With a lookup, finalize
+the initial report in the same file afterward. Trusted setup creates the directory.
 Keep the complete report within 250 words and the summary comment within
 100 words. Do not pad the report to reach either limit.
 

@@ -3,8 +3,9 @@
 Manually triage one issue or PR in `yihuiliao/rsp-triage-lab-personal` as a
 React Spectrum simulation. Each run posts one findings comment on that same
 item and uploads the detailed report as an Actions artifact.
-For issues, it also sets the native issue type to **Bug**, **Feature**, or
-**neither** (clears the existing type). PRs remain comment-only.
+For issues with a known classification, it also sets the native issue type to
+**Bug**, **Feature**, or **neither** (clears the existing type). Uncertain
+classifications preserve the current type. PRs remain comment-only.
 Scheduling, backlog scans, persistent memory, and live labeling are not enabled.
 
 ## Policy
@@ -31,48 +32,26 @@ filter manual runs. Future entries need verified membership evidence:
 ]
 ```
 
-Issue triage reduces maintainer work or uncertainty. Reports lead with a
-concrete disposition, decision-relevant evidence, and a specific next action,
-not a restated issue. Using evidence already read, the handoff names the likely
-component when supported, distinguishes reported observations from expected
-environment reach, and preserves essential reproduction prerequisites.
-Next actions address the observed behavior rather than adopting a proposed fix.
-When the reporter asks for an approach decision or offers a PR pending feedback,
-the handoff names that decision and its reported constraints instead of
-defaulting to reproduction.
-Public comments omit empty categories and routine process bookkeeping.
-These synthesis requirements add no investigation calls.
-Issue classification uses the same evidence: **Bug** for broken existing
-behavior, **Feature** for new capabilities or intentional enhancements, and
-**neither** for questions, maintenance, other work, or an unclear distinction.
-Neither clears any existing type, including Task. Classification does not
-verify the reported behavior or require extra investigation. The digest alone
-records the requested classification and reason, not an unconfirmed successful
-update. Public comments do not repeat issue-type metadata or announce absent
-label proposals. Existing labels are unchanged.
-Upstream calls default to zero, even for a named failing
-method or proposed fix. An optional single-file lookup may resolve an unanswered
-routing or readiness question, but cannot expand into cause or fix investigation.
-Reports distinguish reporter claims, source-verified findings, and unknowns.
-They include reported interaction impact only when it affects the decision.
-They do not ask for information already supplied.
-If the issue already has enough context for a maintainer to act, the agent
-stops assessment and publishes the required report and comment. It does not
-seek extra evidence, invent gaps, or suggest optional improvements.
-This stop rule takes precedence over optional assessment instructions.
-Otherwise the agent identifies one blocking gap and requests information or
-uses a bounded lookup only to resolve that gap.
-Issue reports have three sections: **Decision**, **Evidence / blocking gaps**,
-and **Run notes**. "Ready for maintainer review; no additional author information
-needed" is sufficient when no specific action remains.
-Regression and labels are included only when decision-relevant; label discovery
-is off by default. Regression status is **supported**, **reported**, or
-**not established**. Only supported regressions get a proposed `regression`
-label. Missing version comparisons are requested only if they change disposition.
-Root-cause investigation, fix validation, caller/helper tracing, test inspection,
-commit-history tracing, severity or complexity ratings, duplicate searches,
-and test execution are out of scope for issues. Causes and fixes stay unverified.
-Issue discussion reads are limited to two pages; unchanged evidence is not reread.
+Issue triage separates readiness from the next maintainer decision or action.
+It prioritizes the reporter's actual request, attributes claims, and stops
+gathering evidence once a useful handoff is possible. Otherwise it identifies
+one blocking gap; access limits are not treated as missing author information.
+Upstream lookups default to zero and may resolve only a blocking routing or
+readiness question, not investigate causes or validate fixes.
+
+Classification is independent: **Bug** for reported broken behavior, **Feature**
+for new capabilities, **neither** for clearly different work, and **uncertain**
+when the evidence cannot distinguish them. Known neither clears the existing
+type, including Task; uncertain skips the update. Classification and routine
+coverage details appear only in the digest's **Decision** and **Run notes**
+sections, alongside **Evidence / blocking gaps**.
+
+Public issue comments are self-contained maintainer handoffs, not execution
+reports. They omit metadata bookkeeping, routine inspection disclaimers, and
+digest/artifact/Actions links; decision-changing caveats remain. The generated
+Actions footer is unchanged. Issue discussion is bounded to two pages of 30
+comments, preferring the first and last pages when a total is already known,
+and identifying omitted coverage. Issues do not trigger label discovery.
 
 PR triage focuses on readiness, component routing, concrete risks visible in
 the inspected diff, and one specific next action. It recommends **ready for
@@ -152,8 +131,10 @@ Download the digest artifact from the completed run. Its file is
 `triage-item-NUMBER-YYYY-MM-DD.md`, dated in UTC. Artifacts are configured for
 seven-day retention, subject to repository/organization retention settings.
 Runtime digests are not committed to `triage_support` or any other branch.
-The selected lab item also receives one concise findings comment, with a
-workflow-run link for the full digest. Existing comments are not edited or hidden.
+The selected lab item also receives one concise findings comment.
+PR comments include a workflow-run link for the full digest; issue comments
+do not add that link in the agent-written body. The generated footer may still
+link to the run. Existing comments are not edited or hidden.
 
 The workflow may comment only on the selected lab item and set or clear the
 native issue type only when that selected item is an issue. It cannot
@@ -166,6 +147,11 @@ claiming verification it could not perform.
 Trusted setup creates the digest directory before the agent starts. The agent
 writes an initial partial report only when an optional lookup is needed, then
 updates it with evidence. Otherwise it writes the final report once.
+If a budget or time/turn warning arrives first, it stops investigation and
+creates the report if absent, or finishes the existing file, before publication.
+The agent uploads the report using its literal absolute workspace path;
+artifact staging stores it by basename to avoid dropping the hidden `.github`
+directory. The workflow retains the exact path instructions.
 An independent post-step attempts to upload existing reports
 as `triage-draft-RUN_ID-RUN_ATTEMPT`, including after agent failure. Drafts are
 unreviewed, can be incomplete, and are not the safety-checked published report.

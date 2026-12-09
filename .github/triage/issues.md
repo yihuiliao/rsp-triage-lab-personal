@@ -52,13 +52,18 @@ intentionally omitted source investigation do not by themselves block
 readiness. For runtime or interaction behavior bug reports, however, require
 a **linked reproduction** (e.g., StackBlitz, CodeSandbox, or minimal
 repo—uninspected links satisfy readiness without claiming they were verified to
-run), **reproduction steps on the official docs**, or **an official Storybook
-story** (naming the specific story and steps to reproduce). Prose steps or an
+run), **the specific official docs page or interactive example and steps to
+reproduce the reported behavior on it**, or **an official Storybook story**
+(naming the specific story and steps to reproduce). Prose steps or an
 unrunnable code snippet alone (even with a detailed diagnosis) should be marked
 **Needs author information** (with `waiting for author`) to request a
 StackBlitz, docs, or Storybook repro—unless unread discussion pages could
-plausibly contain it, in which case mark **Assessment incomplete**. Feature
-requests, usage questions, documentation issues, and static/packaging/type-only
+plausibly contain it, in which case mark **Assessment incomplete**. Uncertain
+Bug/Feature classification does not exempt reported broken existing runtime or
+interaction behavior from this rule. If whether existing behavior is broken is
+unclear and blocks a useful handoff, prioritize clarifying expected versus
+broken behavior before requesting a reproduction; if unread discussion could
+resolve it, mark **Assessment incomplete**. Feature requests, usage questions, documentation issues, and static/packaging/type-only
 bugs (including component TypeScript/prop type bugs) need only the context
 relevant to their request. Do not ask for a reproduction when the issue appears
 to be a **security vulnerability**, is already clearly **Not planned
@@ -146,7 +151,10 @@ ambiguity—not simply because a human must approve the decision.
      primitives or core interactions), real accessibility/interaction barriers on
      supported OS/browser/AT pairings (real AT behavior outweighs strict ARIA/APG
      specs or automated linters/axe), regressions or broken supported contracts,
-     broad impact, or active roadmap/design alignment.
+     broad impact, or active roadmap/design alignment. Counts from exhaustive
+     parity sweeps alone do not establish broad real-world impact. Do not infer
+     low impact solely from missing evidence or unusual inputs; assess supported
+     contracts and known user workflows separately.
    - **No practical userland workaround is evident** in the report or
      discussion, and **nothing in the evidence points to** an upstream OS,
      browser, AT, or third-party bug. Only treat something as a practical
@@ -159,12 +167,14 @@ ambiguity—not simply because a human must approve the decision.
 6. **Contribution-dependent:** Valid, reasonable, and maintainable, but lower
    priority for core team time—for example, no internal/design driver, a valid
    documentation fix, a bug or enhancement where a practical userland
-   workaround exists, niche parity/ergonomics, SemVer-gated cleanup, a Spectrum
-   V3 bug fix, or a confirmed-in-scope devtools/QA emulation or niche input
-   edge case where normal device usage works and a small, safe fix may still be
-   acceptable. If the request clearly needs API, accessibility, Spectrum Design,
-   or shared-core agreement before coding, note that in the next action rather
-   than assuming a PR is ready to open.
+   workaround exists, niche parity/ergonomics, parity fixes whose affected cases
+   are shown to have limited practical impact and lower priority for team time,
+   SemVer-gated cleanup, a Spectrum V3 bug fix, or a confirmed-in-scope
+   devtools/QA emulation or niche input edge case where normal device usage
+   works and a small, safe fix may still be acceptable. If the request clearly
+   needs API, accessibility, Spectrum Design, or shared-core agreement before
+   coding, note that in the next action rather than assuming a PR is ready to
+   open.
 7. **Maintainer decision needed (ambiguity):** Use when evidence or policy
    genuinely cannot distinguish between the options above—such as when
    environment or input-path support is borderline or unconfirmed (which takes
@@ -182,12 +192,13 @@ For the next action, prioritize the blocking author request (when readiness is
 ready, non-**Not planned** issues where the reporter asks for agreement on a
 proposed fix or offers a PR, preserve that request in the next action: attribute
 the proposal, name the reported behavior or constraint it must preserve, and do
-not imply that the approach or contribution has been approved. Recommend
-reproduction only when confirming the behavior is the next useful step,
-including essential prerequisites. Omit `Next action:` rather than inventing a
-test plan, optional improvement, or filler action when the readiness and
-disposition recommendation is sufficient. Leave implementation decisions to the
-maintainer.
+not imply that the approach or contribution has been approved. Do not replace an
+applicable reporter-requested decision with a generic request to review an
+implementation or test plan. Recommend reproduction only when confirming the
+behavior is the next useful step, including essential prerequisites. Omit
+`Next action:` rather than inventing a test plan, optional improvement, or
+filler action when the readiness and disposition recommendation is sufficient.
+Leave implementation decisions to the maintainer.
 
 ## 4. Classify independently
 
@@ -217,10 +228,13 @@ Write a short, self-contained maintainer handoff in plain English:
   and only the attributed evidence needed to confirm or override the
   recommendation—do not re-narrate the full bug mechanism. For **Team
   investment candidate**, connect active-package scope to the concrete user
-  impact rather than merely restating the error. Preserve evidence limits in
-  wording: attribute proposed causes and fixes to the reporter, and write "no
-  practical workaround is evident in the report" rather than stating there is
-  no workaround.
+  impact rather than merely restating the error. Preserve reported bounds
+  material to the impact or decision (such as affected date ranges, locales,
+  environments, or preconditions) rather than summarizing them away as broad
+  impact; do not assume a locale or uncommon configuration has few affected
+  users. Preserve evidence limits in wording: attribute proposed causes and
+  fixes to the reporter, and write "no practical workaround is evident in the
+  report" rather than stating there is no workaround.
 - Include an `Unresolved decision:` line only when the issue or read discussion
   itself leaves a decision-changing question open; never invent unmentioned
   browsers, platforms, or scenarios.
@@ -250,12 +264,13 @@ Compact handoff structure (omit lines that do not apply):
 ## 6. Write the digest
 
 Use the workflow's report path and word limit, with these sections:
-- **Decision:** readiness (and whether `waiting for author` was requested),
-  suggested disposition, policy reason, next action (if any), unresolved
-  decision or material caveat (if any), and classification rationale (including
-  a skipped update for uncertainty). Omit absent optional fields or state none
-  explicitly. State any coverage or access gaps and whether they forced
-  **Assessment incomplete** or left the recommendation unchanged.
+- **Decision:** readiness (and whether `waiting for author` is already present
+  in the read metadata, planned for request, or not needed—planned does not
+  mean applied), suggested disposition, policy reason, next action (if any),
+  unresolved decision or material caveat (if any), and classification rationale
+  (including a skipped update for uncertainty). Omit absent optional fields or
+  state none explicitly. State any coverage or access gaps and whether they
+  forced **Assessment incomplete** or left the recommendation unchanged.
 - **Evidence / blocking gaps:** minimal issue/comment citations, attributed claims,
   and the one blocking gap if present. Omit empty categories.
 - **Run notes:** selected issue link, discussion pages read and omitted coverage,

@@ -19,7 +19,7 @@ const VALID_NPM_PKG_RE = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 const LOCKFILE_RE = /(^|\/)(yarn\.lock|package-lock\.json|pnpm-lock\.yaml)$/;
 const MANIFEST_RE = /(^|\/)package\.json$/;
 const EXECUTABLE_PATH_RE = /(^|\/)(bin|scripts)\/|\.sh$/i;
-const TEST_FILE_RE = /(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.[jt]sx?$/i;
+const TEST_FILE_RE = /(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/i;
 const STORY_OR_VISUAL_RE = /(^|\/)(stories|__snapshots__)\/|\.stories\.[jt]sx?$|\.chromatic\./i;
 const DOC_OR_CONFIG_RE = /(^|\/)(docs|examples|starters|\.github)\/|\.(md|mdx|json|ya?ml|lock|txt|svg|png|jpe?g|gif|webp)$/i;
 const PUBLIC_API_RE = /(^|\/)index\.[jt]sx?$|\.d\.ts$|^packages\/@react-types\/|^rfcs\//i;
@@ -27,14 +27,23 @@ const DESIGN_SURFACE_RE = /^packages\/@react-spectrum\/|^packages\/@adobe\/react
 const UI_PATH_RE = /^packages\/(@react-spectrum|@adobe\/react-spectrum|react-aria-components)\//i;
 const CORE_PATH_RE = new RegExp(
   [
-    "^packages/@react-aria/(interactions|focus|overlays|dnd|selection|grid|table|listbox|menu|combobox|datepicker|calendar|utils|ssr|i18n|live-announcer|virtualizer)/",
-    "^packages/@react-stately/(collections|selection|layout|virtualizer|overlays|grid|table|tree|dnd|datepicker|calendar)/",
+    "^packages/@react-aria/(collections|interactions|focus|overlays|dnd|selection|grid|gridlist|table|listbox|menu|combobox|datepicker|calendar|dialog|radio|select|tabs|form|tree|utils|ssr|i18n|live-announcer|virtualizer)/",
+    "^packages/react-aria/src/(collections|interactions|focus|overlays|dnd|selection|grid|gridlist|table|listbox|menu|combobox|datepicker|calendar|dialog|radio|select|tabs|form|tree|utils|ssr|i18n|live-announcer|virtualizer)/",
+    "^packages/@react-stately/(collections|selection|layout|virtualizer|overlays|grid|table|listbox|menu|combobox|list|tree|dnd|datepicker|calendar|data|select|radio|tabs|form)/",
+    "^packages/react-stately/src/(collections|selection|layout|virtualizer|overlays|grid|table|listbox|menu|combobox|list|tree|dnd|datepicker|calendar|data|select|radio|tabs|form)/",
     "^packages/@internationalized/",
-    "^packages/react-aria-components/src/(Collection|Selection|Focus|Overlay|Popover|Modal|Virtualizer|Table|GridList|ListBox|ComboBox|DatePicker|Calendar|Menu|Dialog)"
+    "^packages/react-aria-components/src/(Collection|Selection|Focus|Overlay|Popover|Modal|Virtualizer|Table|GridList|ListBox|ComboBox|DatePicker|Calendar|Menu|Dialog|RadioGroup|Select|Tabs|Form|Tree)"
   ].join("|"),
   "i"
 );
+const PACKAGE_SRC_RE = /^packages\/(?!dev\/)(?:@[^/]+\/[^/]+|[^/]+)\/src\//i;
+const PACKAGE_RUNTIME_RE = /^packages\/(?!dev\/)/i;
+const TOOLING_AREA_SET = new Set(["perf", "scripts", ".github"]);
 const CLA_CHECK_RE = /\b(cla|dco|license\/cla|adobe-cla)\b/i;
+const EXPORT_DECL_RE = /^[+-]\s*export\s+(?:default\s+)?(?:declare\s+)?(?:interface|type|function|const|class|enum)\b/;
+const EXPORT_INTERFACE_HEADER_RE = /\bexport\s+(?:declare\s+)?(?:interface|type)\s+[A-Za-z0-9_$]+/;
+const INTERFACE_MEMBER_CHANGE_RE = /^[+-]\s*(?:readonly\s+)?[A-Za-z0-9_$'"]+\??\s*[:(]/;
+const MAX_LINKED_KIND_LOOKUPS = 2;
 
 function sanitizeToken(value, maxLen = MAX_IDENTIFIER_LEN) {
   if (typeof value !== "string") return "";
@@ -46,8 +55,20 @@ function sanitizeToken(value, maxLen = MAX_IDENTIFIER_LEN) {
   return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 3)}...` : cleaned;
 }
 
+function sanitizeCheckName(value, maxLen = MAX_IDENTIFIER_LEN) {
+  if (typeof value !== "string") return "";
+  const cleaned = value
+    .replace(/[\r\n\t\x00-\x1f\x7f]+/g, " ")
+    .replace(/[^A-Za-z0-9@._/:? -]/g, "_")
+    .replace(/\s+/g, " ")
+    .replace(/_+/g, "_")
+    .trim();
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 3)}...` : cleaned;
+}
+
 function classifyPackage(filePath) {
   if (typeof filePath !== "string") return null;
+  if (/^packages\/dev\//.test(filePath)) return null;
   let candidate = null;
   const scoped = filePath.match(/^packages\/(@[^/]+\/[^/]+)\//);
   if (scoped) {
@@ -56,14 +77,22 @@ function classifyPackage(filePath) {
     const unscoped = filePath.match(/^packages\/([^/]+)\//);
     if (unscoped) {
       candidate = unscoped[1];
-    } else if (/^rfcs\//.test(filePath)) {
-      candidate = "rfcs";
     }
   }
   if (!candidate || candidate.length > MAX_PACKAGE_LEN || !VALID_NPM_PKG_RE.test(candidate)) {
     return null;
   }
   return candidate;
+}
+
+function classifyArea(filePath) {
+  if (typeof filePath !== "string") return null;
+  if (/^packages\/dev\/s2-docs\//.test(filePath)) return "s2-docs";
+  const devSub = filePath.match(/^packages\/dev\/([^/]+)\//);
+  if (devSub) return sanitizeToken(`dev/${devSub[1]}`, 60);
+  const top = filePath.match(/^(perf|rfcs|scripts|\.github|examples|starters)\//);
+  if (top) return top[1];
+  return null;
 }
 
 function isActivePackage(pkg) {
@@ -101,7 +130,9 @@ function parseLinkedItems(body, defaultRepo) {
     const existing = seen.get(key);
     if (existing) {
       existing.is_closing = existing.is_closing || isClosing;
-      if (!existing.kind_hint && kindHint) existing.kind_hint = kindHint;
+      if (existing.kind_hint === "unknown" && kindHint && kindHint !== "unknown") {
+        existing.kind_hint = kindHint;
+      }
     } else {
       seen.set(key, {
         repo,
@@ -118,7 +149,7 @@ function parseLinkedItems(body, defaultRepo) {
     "gi"
   );
   for (const m of body.matchAll(urlRe)) {
-    addRef(m[2], m[4], Boolean(m[1]), m[3] === "pull" ? "pull_request" : "issue");
+    addRef(m[2], m[4], Boolean(m[1]), m[3].toLowerCase() === "pull" ? "pull_request" : "issue");
   }
 
   // Cross-repo owner/repo#123
@@ -137,6 +168,66 @@ function parseLinkedItems(body, defaultRepo) {
   }
 
   return Array.from(seen.values());
+}
+
+function detectApiCandidates(rawDiff, diffError, filesTruncated) {
+  if (diffError || typeof rawDiff !== "string") {
+    return { status: "unavailable", files: [] };
+  }
+  const candidates = new Set();
+  let currentFile = null;
+  let isRuntimeSrc = false;
+  let inExportedTypeContext = false;
+
+  for (const line of rawDiff.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      const m = line.match(/^diff --git a\/(.+?) b\/(.+)$/);
+      currentFile = m ? m[2] : null;
+      isRuntimeSrc = Boolean(
+        currentFile &&
+          PACKAGE_SRC_RE.test(currentFile) &&
+          !TEST_FILE_RE.test(currentFile) &&
+          !STORY_OR_VISUAL_RE.test(currentFile) &&
+          !DOC_OR_CONFIG_RE.test(currentFile) &&
+          !/\.d\.ts$/i.test(currentFile) &&
+          /\.[cm]?[jt]sx?$/i.test(currentFile)
+      );
+      inExportedTypeContext = false;
+      continue;
+    }
+    if (!isRuntimeSrc || !currentFile) continue;
+
+    if (line.startsWith("@@ ")) {
+      inExportedTypeContext = EXPORT_INTERFACE_HEADER_RE.test(line);
+      continue;
+    }
+    if (line.startsWith("+++ ") || line.startsWith("--- ")) continue;
+
+    if (EXPORT_DECL_RE.test(line)) {
+      candidates.add(sanitizeToken(currentFile, MAX_PATH_LEN));
+      if (EXPORT_INTERFACE_HEADER_RE.test(line)) inExportedTypeContext = true;
+      continue;
+    }
+
+    if (line.startsWith(" ")) {
+      if (EXPORT_INTERFACE_HEADER_RE.test(line)) {
+        inExportedTypeContext = true;
+      } else if (/^ \}\s*;?\s*$/.test(line)) {
+        inExportedTypeContext = false;
+      }
+      continue;
+    }
+
+    if (inExportedTypeContext && INTERFACE_MEMBER_CHANGE_RE.test(line)) {
+      candidates.add(sanitizeToken(currentFile, MAX_PATH_LEN));
+    }
+  }
+
+  const files = Array.from(candidates).sort().slice(0, MAX_REPORTED_ITEMS);
+  if (files.length > 0) {
+    return { status: filesTruncated ? "detected_partial" : "detected", files };
+  }
+  return { status: filesTruncated ? "truncated" : "none_detected", files: [] };
 }
 
 function detectModeFlips(rawDiff) {
@@ -249,7 +340,33 @@ function summarizeReviewDecision(reviews, headSha, comments, authorLogin) {
   };
 }
 
-function summarizeChecks(checkRuns, combinedStatus, accessError) {
+function summarizeChecks(
+  checkRuns,
+  combinedStatus,
+  accessError,
+  skippedForDraft = false,
+  checksTruncated = false
+) {
+  if (skippedForDraft) {
+    return {
+      status: "skipped_draft",
+      total: 0,
+      passing: 0,
+      failing_count: 0,
+      failing_non_cla_count: 0,
+      pending_count: 0,
+      pending_non_cla_count: 0,
+      cancelled_count: 0,
+      has_pending_checks: false,
+      has_pending_non_cla_checks: false,
+      failing: [],
+      pending: [],
+      cancelled: [],
+      cla_status: "skipped_draft",
+      checks_truncated: false
+    };
+  }
+
   if (accessError) {
     return {
       status: "unavailable",
@@ -257,18 +374,27 @@ function summarizeChecks(checkRuns, combinedStatus, accessError) {
       total: 0,
       passing: 0,
       failing_count: 0,
+      failing_non_cla_count: 0,
       pending_count: 0,
+      pending_non_cla_count: 0,
+      cancelled_count: 0,
+      has_pending_checks: false,
+      has_pending_non_cla_checks: false,
       failing: [],
       pending: [],
-      cla_status: "unavailable"
+      cancelled: [],
+      cla_status: "unavailable",
+      checks_truncated: false
     };
   }
 
-  const failing = [];
-  const pending = [];
-  let failingNonClaCount = 0;
+  const failingItems = [];
+  const pendingItems = [];
+  const cancelled = [];
   let passing = 0;
   let claState = "not_configured";
+  let hasCircleCiJobFailing = false;
+  let hasCircleCiJobPending = false;
 
   const updateCla = (name, state) => {
     if (!CLA_CHECK_RE.test(name || "")) return;
@@ -283,9 +409,13 @@ function summarizeChecks(checkRuns, combinedStatus, accessError) {
 
   for (const run of checkRuns || []) {
     const rawName = run.name || "unnamed-check";
-    const safeName = sanitizeToken(rawName, MAX_IDENTIFIER_LEN);
+    const safeName = sanitizeCheckName(rawName, MAX_IDENTIFIER_LEN);
+    const isCla = CLA_CHECK_RE.test(rawName);
+    const isCircleCiRollup =
+      rawName === "commit" &&
+      Boolean(run.app && (run.app.slug === "circleci-checks" || run.app.id === 18001));
     if (run.status !== "completed") {
-      pending.push(safeName);
+      pendingItems.push({ label: safeName, isCla, isCircleCiRollup });
       updateCla(rawName, "pending");
       continue;
     }
@@ -293,35 +423,62 @@ function summarizeChecks(checkRuns, combinedStatus, accessError) {
     if (c === "success" || c === "neutral" || c === "skipped") {
       passing += 1;
       updateCla(rawName, "passing");
+    } else if (c === "cancelled") {
+      cancelled.push(safeName);
     } else {
-      failing.push(`${safeName}:${sanitizeToken(c || "failed", 24)}`);
+      failingItems.push({
+        label: `${safeName}:${sanitizeToken(c || "failed", 24)}`,
+        isCla,
+        isCircleCiRollup
+      });
       updateCla(rawName, "failing");
-      if (!CLA_CHECK_RE.test(rawName)) failingNonClaCount += 1;
     }
   }
 
   for (const st of (combinedStatus && combinedStatus.statuses) || []) {
     const rawName = st.context || "unnamed-status";
-    const safeName = sanitizeToken(rawName, MAX_IDENTIFIER_LEN);
+    const safeName = sanitizeCheckName(rawName, MAX_IDENTIFIER_LEN);
+    const isCla = CLA_CHECK_RE.test(rawName);
+    const isCircleCiJob = /^ci\/circleci:/i.test(rawName);
     if (st.state === "success") {
       passing += 1;
       updateCla(rawName, "passing");
     } else if (st.state === "pending") {
-      pending.push(safeName);
+      pendingItems.push({ label: safeName, isCla, isCircleCiRollup: false });
       updateCla(rawName, "pending");
+      if (!isCla && isCircleCiJob) hasCircleCiJobPending = true;
     } else {
-      failing.push(`${safeName}:${sanitizeToken(st.state || "failure", 24)}`);
+      failingItems.push({
+        label: `${safeName}:${sanitizeToken(st.state || "failure", 24)}`,
+        isCla,
+        isCircleCiRollup: false
+      });
       updateCla(rawName, "failing");
-      if (!CLA_CHECK_RE.test(rawName)) failingNonClaCount += 1;
+      if (!isCla && isCircleCiJob) hasCircleCiJobFailing = true;
     }
   }
 
-  const total = passing + failing.length + pending.length;
+  // Deduplicate CircleCI's workflow-level "commit" rollup across lists and counts
+  // when underlying ci/circleci:* job statuses already report the same state.
+  const dedupedFailing = hasCircleCiJobFailing
+    ? failingItems.filter((item) => !item.isCircleCiRollup)
+    : failingItems;
+  const dedupedPending = hasCircleCiJobPending
+    ? pendingItems.filter((item) => !item.isCircleCiRollup)
+    : pendingItems;
+
+  const failing = dedupedFailing.map((item) => item.label);
+  const pending = dedupedPending.map((item) => item.label);
+  const failingNonClaCount = dedupedFailing.filter((item) => !item.isCla).length;
+  const pendingNonClaCount = dedupedPending.filter((item) => !item.isCla).length;
+
+  const total = passing + failing.length + pending.length + cancelled.length;
   let status = "not_configured";
   if (total > 0) {
     if (failing.length > 0) status = "failing";
     else if (pending.length > 0) status = "pending";
-    else status = "passing";
+    else if (passing > 0) status = "passing";
+    else status = "cancelled";
   }
 
   return {
@@ -331,9 +488,15 @@ function summarizeChecks(checkRuns, combinedStatus, accessError) {
     failing_count: failing.length,
     failing_non_cla_count: failingNonClaCount,
     pending_count: pending.length,
+    pending_non_cla_count: pendingNonClaCount,
+    cancelled_count: cancelled.length,
+    has_pending_checks: pending.length > 0,
+    has_pending_non_cla_checks: pendingNonClaCount > 0,
     failing: failing.slice(0, MAX_REPORTED_ITEMS),
     pending: pending.slice(0, MAX_REPORTED_ITEMS),
-    cla_status: claState
+    cancelled: cancelled.slice(0, MAX_REPORTED_ITEMS),
+    cla_status: claState,
+    checks_truncated: Boolean(checksTruncated)
   };
 }
 
@@ -342,42 +505,68 @@ function buildPrSignals({
   pr,
   files,
   filesTruncated,
+  filesError,
   reviews,
+  reviewsTruncated,
+  reviewsError,
   comments,
+  commentsTruncated,
+  commentsError,
   checkRuns,
   combinedStatus,
+  checksTruncated,
   checksError,
   rawDiff,
-  diffError
+  diffError,
+  linkedItemsOverride
 }) {
-  const filenames = (files || []).map((f) => f.filename).filter(Boolean);
+  const isDraft = Boolean(pr && pr.draft);
+  const skippedForDraft = isDraft;
+  const filenames = skippedForDraft ? [] : (files || []).map((f) => f.filename).filter(Boolean);
   const packagesSet = new Set();
+  const areasSet = new Set();
   for (const f of filenames) {
     const pkg = classifyPackage(f);
     if (pkg) packagesSet.add(pkg);
+    const area = classifyArea(f);
+    if (area) areasSet.add(area);
   }
   const allTouchedPackages = Array.from(packagesSet).sort();
   const touchedPackages = allTouchedPackages.slice(0, MAX_TOUCHED_PACKAGES);
+  const allTouchedAreas = Array.from(areasSet).sort();
+  const touchedAreas = allTouchedAreas.slice(0, MAX_REPORTED_ITEMS);
   const touchesActive = allTouchedPackages.some(isActivePackage);
   const touchesV3 = allTouchedPackages.some(isV3MaintenancePackage);
 
   const hasLockfile = filenames.some((f) => LOCKFILE_RE.test(f));
   const hasManifest = filenames.some((f) => MANIFEST_RE.test(f));
-  const lockfileWithoutManifest = hasLockfile && !hasManifest;
+  const lockfileWithoutManifest =
+    !filesTruncated && !filesError && hasLockfile && !hasManifest;
 
-  const modeFlips = detectModeFlips(rawDiff);
+  const modeFlips = skippedForDraft ? [] : detectModeFlips(rawDiff);
+  const apiCandidates = skippedForDraft
+    ? { status: "skipped_draft", files: [] }
+    : detectApiCandidates(rawDiff, diffError, Boolean(filesTruncated));
 
   const hasTestFiles = filenames.some((f) => TEST_FILE_RE.test(f));
   const hasStoryOrVisual = filenames.some((f) => STORY_OR_VISUAL_RE.test(f));
   const touchesRuntimeSource = filenames.some(
-    (f) => !TEST_FILE_RE.test(f) && !STORY_OR_VISUAL_RE.test(f) && !DOC_OR_CONFIG_RE.test(f)
+    (f) =>
+      PACKAGE_RUNTIME_RE.test(f) &&
+      !TEST_FILE_RE.test(f) &&
+      !STORY_OR_VISUAL_RE.test(f) &&
+      !DOC_OR_CONFIG_RE.test(f) &&
+      !/\.d\.ts$/i.test(f)
   );
-  const touchesPublicApi = filenames.some((f) => PUBLIC_API_RE.test(f));
-  const touchesDesignSurface = filenames.some((f) => DESIGN_SURFACE_RE.test(f));
+  const touchesPublicApi = filenames.some((f) => PUBLIC_API_RE.test(f) && !TEST_FILE_RE.test(f));
+  const touchesDesignSurface = filenames.some(
+    (f) => DESIGN_SURFACE_RE.test(f) && !TEST_FILE_RE.test(f)
+  );
   const touchesUiPaths = filenames.some(
     (f) => UI_PATH_RE.test(f) && !TEST_FILE_RE.test(f) && !STORY_OR_VISUAL_RE.test(f)
   );
   const touchesCorePaths = filenames.some((f) => CORE_PATH_RE.test(f) && !TEST_FILE_RE.test(f));
+  const touchesToolingOrInfra = allTouchedAreas.some((area) => TOOLING_AREA_SET.has(area));
 
   const additions = Number(pr.additions || 0);
   const deletions = Number(pr.deletions || 0);
@@ -385,115 +574,182 @@ function buildPrSignals({
   const isLargeDiff =
     changedFilesCount > LARGE_DIFF_FILES || additions + deletions > LARGE_DIFF_LINES;
 
-  const linkedItems = parseLinkedItems(pr.body || "", repo).slice(0, MAX_REPORTED_ITEMS);
-  const hasLinkedIssue = linkedItems.some((item) => item.kind_hint !== "pull_request");
+  const eligibleLinkedRepos = new Set([
+    String(repo || "").toLowerCase(),
+    "adobe/react-spectrum"
+  ]);
+  const linkedItems = skippedForDraft
+    ? []
+    : (
+        Array.isArray(linkedItemsOverride)
+          ? linkedItemsOverride
+          : parseLinkedItems(pr.body || "", repo)
+      ).slice(0, MAX_REPORTED_ITEMS);
+  const eligibleLinkedItems = linkedItems.filter((item) =>
+    eligibleLinkedRepos.has(String(item.repo || "").toLowerCase())
+  );
+  const hasConfirmedLinkedIssue = eligibleLinkedItems.some((item) => item.kind_hint === "issue");
+  const hasUnverifiedLinkedItem = eligibleLinkedItems.some((item) => item.kind_hint === "unknown");
+  const hasLinkedPrOnly =
+    eligibleLinkedItems.length > 0 && !hasConfirmedLinkedIssue && !hasUnverifiedLinkedItem;
 
   const authorLogin = pr.user && pr.user.login ? pr.user.login : null;
   const headSha = pr.head && pr.head.sha ? sanitizeToken(pr.head.sha, 40) : null;
-  const reviewSummary = summarizeReviewDecision(reviews, headSha, comments, authorLogin);
-  const checksSummary = summarizeChecks(checkRuns, combinedStatus, checksError);
+  const reviewSummary = skippedForDraft
+    ? summarizeReviewDecision([], headSha, [], authorLogin)
+    : summarizeReviewDecision(reviews, headSha, comments, authorLogin);
+  reviewSummary.reviews_truncated = Boolean(reviewsTruncated);
+  reviewSummary.comments_truncated = Boolean(commentsTruncated);
+  reviewSummary.reviews_available = !reviewsError;
+  reviewSummary.comments_available = !commentsError;
+  const checksSummary = summarizeChecks(
+    checkRuns,
+    combinedStatus,
+    checksError,
+    skippedForDraft,
+    checksTruncated
+  );
 
   const mergeableState = sanitizeToken(pr.mergeable_state || "unknown", 24);
-  const hasMergeConflicts = pr.mergeable === false || pr.mergeable_state === "dirty";
+  const hasMergeConflicts =
+    !skippedForDraft && (pr.mergeable === false || pr.mergeable_state === "dirty");
+  const mergeabilityUnknown =
+    !skippedForDraft && !hasMergeConflicts && (pr.mergeable === null || pr.mergeable === undefined);
 
   // Keep deterministic blocker reasons to fixed templates/counts with no raw attacker strings.
+  // Draft PRs are ignored before Gate 1 (not bounced as deterministic blockers).
   const deterministicBlockers = [];
-  if (pr.draft) {
-    deterministicBlockers.push({ id: "draft", reason: "PR is marked as Draft / WIP." });
-  }
-  if (checksSummary.cla_status === "failing") {
-    deterministicBlockers.push({ id: "cla_failing", reason: "Required CLA/DCO check is failing." });
-  }
-  if (hasMergeConflicts) {
-    deterministicBlockers.push({
-      id: "merge_conflicts",
-      reason: "PR has merge conflicts with its base branch."
-    });
-  }
-  if (checksSummary.failing_non_cla_count > 0) {
-    deterministicBlockers.push({
-      id: "ci_failing",
-      reason: `${checksSummary.failing_non_cla_count} automated check(s) failing.`
-    });
-  }
-  if (reviewSummary.unaddressed_change_request) {
-    deterministicBlockers.push({
-      id: "unaddressed_change_request",
-      reason: "Authorized CHANGES_REQUESTED review has no newer commits or author reply."
-    });
-  }
-  if (modeFlips.length > 0) {
-    deterministicBlockers.push({
-      id: "file_mode_flip",
-      reason: `${modeFlips.length} non-executable file(s) flipped mode 100644 -> 100755.`
-    });
-  }
-  if (lockfileWithoutManifest) {
-    deterministicBlockers.push({
-      id: "lockfile_without_manifest",
-      reason: "Lockfile edited with no corresponding package.json change."
-    });
-  }
-
   const deterministicFlags = [];
-  if (isLargeDiff) {
-    deterministicFlags.push({
-      id: "large_diff",
-      detail: `${changedFilesCount} files changed (+${additions}/-${deletions} lines).`
-    });
-  }
-  if (!hasLinkedIssue) {
-    deterministicFlags.push({
-      id: "no_linked_issue",
-      detail: "No issue reference found in PR body; run unlinked context and alignment checks."
-    });
-  }
-  if (touchesRuntimeSource && !hasTestFiles) {
-    deterministicFlags.push({
-      id: "no_test_files_changed",
-      detail: "Runtime source files changed with zero test-file changes; check test applicability."
-    });
-  }
-  if (touchesCorePaths) {
-    deterministicFlags.push({
-      id: "high_risk_core_paths",
-      detail: "Touches shared core/interaction/a11y/layout paths; specialist review candidate."
-    });
-  }
-  if (touchesPublicApi) {
-    deterministicFlags.push({
-      id: "public_api_surface",
-      detail: "Touches public exports, type declarations, @react-types, or rfcs/; check prior API agreement."
-    });
-  }
-  if (touchesDesignSurface) {
-    deterministicFlags.push({
-      id: "design_surface",
-      detail: "Touches design-system, theme, token, or style files; check visual/design alignment."
-    });
-  }
-  if (touchesUiPaths && !hasStoryOrVisual) {
-    deterministicFlags.push({
-      id: "ui_without_story",
-      detail: "UI component source changed without story or visual-regression updates (soft flag)."
-    });
-  }
-  if (touchesV3) {
-    deterministicFlags.push({
-      id: "v3_maintenance_only",
-      detail: "Touches Spectrum V3 maintenance-only package(s); bug fixes only, no new features."
-    });
+
+  if (!skippedForDraft) {
+    if (checksSummary.cla_status === "failing") {
+      deterministicBlockers.push({ id: "cla_failing", reason: "Required CLA/DCO check is failing." });
+    }
+    if (hasMergeConflicts) {
+      deterministicBlockers.push({
+        id: "merge_conflicts",
+        reason: "PR has merge conflicts with its base branch."
+      });
+    }
+    if (checksSummary.failing_non_cla_count > 0) {
+      deterministicBlockers.push({
+        id: "ci_failing",
+        reason: `${checksSummary.failing_non_cla_count} automated check(s) failing.`
+      });
+    }
+    if (reviewSummary.unaddressed_change_request) {
+      deterministicBlockers.push({
+        id: "unaddressed_change_request",
+        reason: "Authorized CHANGES_REQUESTED review has no newer commits or author reply."
+      });
+    }
+    if (modeFlips.length > 0) {
+      deterministicBlockers.push({
+        id: "file_mode_flip",
+        reason: `${modeFlips.length} non-executable file(s) flipped mode 100644 -> 100755.`
+      });
+    }
+    if (lockfileWithoutManifest) {
+      deterministicBlockers.push({
+        id: "lockfile_without_manifest",
+        reason: "Lockfile edited with no corresponding package.json change."
+      });
+    }
+
+    if (isLargeDiff) {
+      deterministicFlags.push({
+        id: "large_diff",
+        detail: `${changedFilesCount} files changed (+${additions}/-${deletions} lines).`
+      });
+    }
+    if (eligibleLinkedItems.length === 0) {
+      deterministicFlags.push({
+        id: "no_linked_issue",
+        detail: "No eligible issue reference found in PR body; run unlinked-PR readiness and alignment checks."
+      });
+    } else if (!hasConfirmedLinkedIssue && hasUnverifiedLinkedItem) {
+      deterministicFlags.push({
+        id: "unverified_linked_reference",
+        detail: "Eligible linked reference(s) have unverified issue vs. PR kind; verify before waiving unlinked-PR checks."
+      });
+    } else if (hasLinkedPrOnly) {
+      deterministicFlags.push({
+        id: "linked_pr_only",
+        detail: "Only pull request reference(s) found (no linked issue); verify direct follow-up or run unlinked-PR checks."
+      });
+    }
+    if (checksSummary.pending_non_cla_count > 0) {
+      deterministicFlags.push({
+        id: "ci_pending",
+        detail: `${checksSummary.pending_non_cla_count} automated check(s) still pending.`
+      });
+    }
+    if (checksSummary.cla_status === "pending") {
+      deterministicFlags.push({
+        id: "cla_pending",
+        detail: "Required CLA/DCO check is still pending."
+      });
+    }
+    if (!filesTruncated && !filesError && touchesRuntimeSource && !hasTestFiles) {
+      deterministicFlags.push({
+        id: "no_test_files_changed",
+        detail: "Runtime source files changed with zero test-file changes; check test applicability."
+      });
+    }
+    if (touchesCorePaths) {
+      deterministicFlags.push({
+        id: "high_risk_core_paths",
+        detail: "Touches shared core/interaction/a11y/layout/state paths; specialist review candidate."
+      });
+    }
+    if (touchesPublicApi) {
+      deterministicFlags.push({
+        id: "public_api_surface",
+        detail: "Touches public exports, type declarations, @react-types, or rfcs/; check prior API agreement."
+      });
+    } else if (apiCandidates.status === "detected" || apiCandidates.status === "detected_partial") {
+      deterministicFlags.push({
+        id: "api_surface_candidate",
+        detail: "Exported declaration/interface edits detected in runtime src/ files (advisory; verify public vs. private/internal)."
+      });
+    }
+    if (touchesDesignSurface) {
+      deterministicFlags.push({
+        id: "design_surface",
+        detail: "Touches design-system, theme, token, or style files; check visual/design alignment."
+      });
+    }
+    if (!filesTruncated && !filesError && touchesUiPaths && !hasStoryOrVisual) {
+      deterministicFlags.push({
+        id: "ui_without_story",
+        detail: "UI component source changed with no modified story or visual-regression files in the diff (soft flag; PR may still cite an existing covering story)."
+      });
+    }
+    if (touchesToolingOrInfra) {
+      deterministicFlags.push({
+        id: "tooling_or_infra_paths",
+        detail: "Touches non-package tooling, benchmark, or workflow areas (perf/, scripts/, or .github/)."
+      });
+    }
+    if (touchesV3) {
+      deterministicFlags.push({
+        id: "v3_maintenance_only",
+        detail: "Touches Spectrum V3 maintenance-only package(s); bug fixes only, no new features."
+      });
+    }
   }
 
   return {
     data_trust: "untrusted_pr_derived",
-    is_draft: Boolean(pr.draft),
+    is_draft: isDraft,
+    ignored_reason: isDraft ? "draft" : null,
     state: sanitizeToken(pr.state || "unknown", 24),
     base_ref: pr.base && pr.base.ref ? sanitizeToken(pr.base.ref, MAX_IDENTIFIER_LEN) : null,
     head_sha: headSha,
     mergeable: pr.mergeable === undefined ? null : pr.mergeable,
     mergeable_state: mergeableState,
     has_merge_conflicts: hasMergeConflicts,
+    mergeability_unknown: mergeabilityUnknown,
     diff_stats: {
       changed_files: changedFilesCount,
       additions,
@@ -501,11 +757,18 @@ function buildPrSignals({
       is_large_diff: isLargeDiff,
       files_inspected: filenames.length,
       files_truncated: Boolean(filesTruncated),
-      mode_flip_scan_status: diffError ? "unavailable" : "scanned"
+      files_available: skippedForDraft ? false : !filesError,
+      mode_flip_scan_status: skippedForDraft
+        ? "skipped_draft"
+        : diffError
+          ? "unavailable"
+          : "scanned"
     },
     packages: {
       touched: touchedPackages,
       touched_truncated: allTouchedPackages.length > touchedPackages.length,
+      touched_areas: touchedAreas,
+      touched_areas_truncated: allTouchedAreas.length > touchedAreas.length,
       touches_active_packages: touchesActive,
       touches_v3_maintenance_only: touchesV3
     },
@@ -515,8 +778,11 @@ function buildPrSignals({
       has_story_or_visual_test: hasStoryOrVisual,
       touches_ui_paths: touchesUiPaths,
       touches_public_api_surface: touchesPublicApi,
+      api_candidate_status: apiCandidates.status,
+      api_candidate_files: apiCandidates.files,
       touches_design_surface: touchesDesignSurface,
-      touches_core_paths: touchesCorePaths
+      touches_core_paths: touchesCorePaths,
+      touches_tooling_or_infra: touchesToolingOrInfra
     },
     hygiene: {
       file_mode_flip_count: modeFlips.length,
@@ -526,6 +792,15 @@ function buildPrSignals({
     reviews: reviewSummary,
     checks: checksSummary,
     linked_items: linkedItems,
+    linked_issue_status: skippedForDraft
+      ? "skipped_draft"
+      : hasConfirmedLinkedIssue
+        ? "confirmed_issue"
+        : eligibleLinkedItems.length === 0
+          ? "none"
+          : hasUnverifiedLinkedItem
+            ? "unverified_ref"
+            : "pr_only",
     deterministic_blockers: deterministicBlockers,
     deterministic_flags: deterministicFlags
   };
@@ -550,29 +825,103 @@ function ghApiRaw(endpoint, acceptHeader) {
   );
 }
 
+function resolveLinkedItemKinds(linkedItems, currentRepo) {
+  const allowedRepos = new Set([String(currentRepo || "").toLowerCase(), "adobe/react-spectrum"]);
+  // Prioritize closing references so a "Closes #123" is resolved before non-closing refs.
+  const indices = linkedItems.map((_, idx) => idx);
+  indices.sort((a, b) => Number(Boolean(linkedItems[b].is_closing)) - Number(Boolean(linkedItems[a].is_closing)));
+  const resolved = linkedItems.map((item) => ({ ...item }));
+  let lookups = 0;
+  for (const idx of indices) {
+    const item = resolved[idx];
+    if (
+      item.kind_hint !== "unknown" ||
+      lookups >= MAX_LINKED_KIND_LOOKUPS ||
+      !allowedRepos.has(String(item.repo || "").toLowerCase())
+    ) {
+      continue;
+    }
+    lookups += 1;
+    try {
+      const target = ghApiJson(`repos/${item.repo}/issues/${item.number}`);
+      resolved[idx] = { ...item, kind_hint: target && target.pull_request ? "pull_request" : "issue" };
+    } catch {
+      // Leave kind_hint as "unknown" on lookup failure.
+    }
+  }
+  return resolved;
+}
+
 function collectPrSignals({ repo, prNumber }) {
+  // Fail closed if primary PR metadata (including draft status) cannot be read.
   const pr = ghApiJson(`repos/${repo}/pulls/${prNumber}`);
+  if (pr && pr.draft) {
+    return buildPrSignals({
+      repo,
+      pr,
+      files: [],
+      filesTruncated: false,
+      filesError: null,
+      reviews: [],
+      reviewsTruncated: false,
+      reviewsError: null,
+      comments: [],
+      commentsTruncated: false,
+      commentsError: null,
+      checkRuns: [],
+      combinedStatus: null,
+      checksTruncated: false,
+      checksError: null,
+      rawDiff: null,
+      diffError: null
+    });
+  }
 
   const files = [];
   let filesTruncated = false;
-  for (let page = 1; page <= MAX_FILE_PAGES; page += 1) {
-    const batch = ghApiJson(
-      `repos/${repo}/pulls/${prNumber}/files?per_page=${FILES_PER_PAGE}&page=${page}`
-    );
-    files.push(...batch);
-    if (batch.length < FILES_PER_PAGE) break;
-    if (page === MAX_FILE_PAGES && Number(pr.changed_files || 0) > files.length) {
-      filesTruncated = true;
+  let filesError = null;
+  try {
+    for (let page = 1; page <= MAX_FILE_PAGES; page += 1) {
+      const batch = ghApiJson(
+        `repos/${repo}/pulls/${prNumber}/files?per_page=${FILES_PER_PAGE}&page=${page}`
+      );
+      files.push(...batch);
+      if (batch.length < FILES_PER_PAGE) break;
+      if (page === MAX_FILE_PAGES && Number(pr.changed_files || 0) > files.length) {
+        filesTruncated = true;
+      }
     }
+  } catch (err) {
+    filesError = err && err.message ? err.message.split("\n")[0] : "files API unavailable";
   }
 
-  const reviews = ghApiJson(`repos/${repo}/pulls/${prNumber}/reviews?per_page=100`);
-  const issueComments = ghApiJson(`repos/${repo}/issues/${prNumber}/comments?per_page=100`);
-  const reviewComments = ghApiJson(`repos/${repo}/pulls/${prNumber}/comments?per_page=100`);
-  const comments = [...issueComments, ...reviewComments];
+  let reviews = [];
+  let reviewsTruncated = false;
+  let reviewsError = null;
+  try {
+    reviews = ghApiJson(`repos/${repo}/pulls/${prNumber}/reviews?per_page=100`);
+    reviewsTruncated = Array.isArray(reviews) && reviews.length >= 100;
+  } catch (err) {
+    reviewsError = err && err.message ? err.message.split("\n")[0] : "reviews API unavailable";
+  }
+
+  let comments = [];
+  let commentsTruncated = false;
+  let commentsError = null;
+  try {
+    const issueComments = ghApiJson(`repos/${repo}/issues/${prNumber}/comments?per_page=100`);
+    const reviewComments = ghApiJson(`repos/${repo}/pulls/${prNumber}/comments?per_page=100`);
+    comments = [...issueComments, ...reviewComments];
+    commentsTruncated =
+      (Array.isArray(issueComments) && issueComments.length >= 100) ||
+      (Array.isArray(reviewComments) && reviewComments.length >= 100);
+  } catch (err) {
+    commentsError = err && err.message ? err.message.split("\n")[0] : "comments API unavailable";
+  }
 
   let checkRuns = [];
   let combinedStatus = null;
+  let checksTruncated = false;
   let checksError = null;
   const headSha = pr.head && pr.head.sha;
   if (headSha) {
@@ -580,6 +929,12 @@ function collectPrSignals({ repo, prNumber }) {
       const cr = ghApiJson(`repos/${repo}/commits/${headSha}/check-runs?per_page=100`);
       checkRuns = Array.isArray(cr.check_runs) ? cr.check_runs : [];
       combinedStatus = ghApiJson(`repos/${repo}/commits/${headSha}/status`);
+      const statusesCount =
+        combinedStatus && Array.isArray(combinedStatus.statuses) ? combinedStatus.statuses.length : 0;
+      checksTruncated =
+        (Number(cr.total_count || 0) > checkRuns.length) ||
+        checkRuns.length >= 100 ||
+        statusesCount >= 100;
     } catch (err) {
       checksError = err && err.message ? err.message.split("\n")[0] : "check API unavailable";
     }
@@ -593,18 +948,28 @@ function collectPrSignals({ repo, prNumber }) {
     diffError = err && err.message ? err.message.split("\n")[0] : "diff API unavailable";
   }
 
+  const parsedLinked = parseLinkedItems(pr.body || "", repo).slice(0, MAX_REPORTED_ITEMS);
+  const resolvedLinked = resolveLinkedItemKinds(parsedLinked, repo);
+
   return buildPrSignals({
     repo,
     pr,
     files,
     filesTruncated,
+    filesError,
     reviews,
+    reviewsTruncated,
+    reviewsError,
     comments,
+    commentsTruncated,
+    commentsError,
     checkRuns,
     combinedStatus,
+    checksTruncated,
     checksError,
     rawDiff,
-    diffError
+    diffError,
+    linkedItemsOverride: resolvedLinked
   });
 }
 
@@ -623,10 +988,13 @@ module.exports = {
   LARGE_DIFF_FILES,
   AUTHORIZED_REVIEWER_ASSOCIATIONS,
   sanitizeToken,
+  sanitizeCheckName,
   classifyPackage,
+  classifyArea,
   isActivePackage,
   isV3MaintenancePackage,
   parseLinkedItems,
+  detectApiCandidates,
   detectModeFlips,
   summarizeReviewDecision,
   summarizeChecks,

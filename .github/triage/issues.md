@@ -49,32 +49,40 @@ applying the explicit precedence rules below:
 
 Missing non-blocking template fields, an uninspected linked reproduction, or
 intentionally omitted source investigation do not by themselves block
-readiness. For runtime or interaction behavior bug reports, however, require
-a **linked reproduction** (e.g., StackBlitz, CodeSandbox, or minimal
-repo—uninspected links satisfy readiness without claiming they were verified to
-run), **the specific official docs page or interactive example and steps to
-reproduce the reported behavior on it**, or **an official Storybook story**
-(naming the specific story and steps to reproduce). Prose steps or an
-unrunnable code snippet alone (even with a detailed diagnosis) should be marked
-**Needs author information** (with `waiting for author`) to request a
-StackBlitz, docs, or Storybook repro—unless unread discussion pages could
-plausibly contain it, in which case mark **Assessment incomplete**. Uncertain
-Bug/Feature classification does not exempt reported broken existing runtime or
-interaction behavior from this rule. If whether existing behavior is broken is
-unclear and blocks a useful handoff, prioritize clarifying expected versus
-broken behavior before requesting a reproduction; if unread discussion could
-resolve it, mark **Assessment incomplete**. Feature requests, usage questions, documentation issues, and static/packaging/type-only
-bugs (including component TypeScript/prop type bugs) need only the context
-relevant to their request. Do not ask for a reproduction when the issue appears
-to be a **security vulnerability**, is already clearly **Not planned
-(non-goal)** (such as a Spectrum V3 feature request or unsupported platform),
-or is clearly **already resolved** or a **duplicate** in the read issue body or
-discussion—mark **Ready for maintainer review** and recommend the corresponding
-outcome. Use a bounded upstream lookup (even after readiness is met) only to
-confirm a blocking factual question that changes the recommendation—such as
-which package or layer an ambiguously named component belongs to—never to
-investigate root cause, fix viability, or implementation risk. Otherwise report
-the gap and stop. Do not gather evidence just to enrich output.
+readiness. Reproduction requirements depend on the request:
+- **No reproduction required:** feature requests and enhancement proposals
+  (even when they describe current behavior/limitations or include an inline
+  API example), usage questions, documentation issues, and
+  static/packaging/type-only bugs (including component TypeScript/prop type
+  bugs) need only the context relevant to their request. Also do not ask for a
+  reproduction when the issue appears to be a **security vulnerability**, is
+  already clearly **Not planned (non-goal)** (such as a Spectrum V3 feature
+  request or unsupported platform), or is clearly **already resolved** or a
+  **duplicate** in the read issue body or discussion—mark **Ready for
+  maintainer review** and recommend the corresponding outcome.
+- **Reproduction required:** for runtime or interaction behavior bug reports,
+  require a **linked reproduction** (e.g., StackBlitz, CodeSandbox, or minimal
+  repo—uninspected links satisfy readiness without claiming they were verified
+  to run), **the specific official docs page or interactive example and steps
+  to reproduce the reported behavior on it**, or **an official Storybook
+  story** (naming the specific story and steps to reproduce). Prose steps or
+  inline code/files alone (even a complete pasted project or detailed
+  diagnosis) should be marked **Needs author information** (with `waiting for
+  author`) to request one of those reproduction formats—unless unread
+  discussion pages could plausibly contain it, in which case mark **Assessment
+  incomplete**.
+- **Uncertain bug vs. feature:** uncertain Bug/Feature classification does not
+  exempt reported broken existing runtime or interaction behavior from the
+  reproduction requirement. If whether existing behavior is broken is unclear
+  and blocks a useful handoff, prioritize clarifying expected versus broken
+  behavior before requesting a reproduction; if unread discussion could resolve
+  it, mark **Assessment incomplete**.
+
+Use a bounded upstream lookup (even after readiness is met) only to confirm a
+blocking factual question that changes the recommendation—such as which package
+or layer an ambiguously named component belongs to—never to investigate root
+cause, fix viability, or implementation risk. Otherwise report the gap and
+stop. Do not gather evidence just to enrich output.
 
 ## 3. Recommend disposition and next action
 
@@ -192,9 +200,11 @@ For the next action, prioritize the blocking author request (when readiness is
 ready, non-**Not planned** issues where the reporter asks for agreement on a
 proposed fix or offers a PR, preserve that request in the next action: attribute
 the proposal, name the reported behavior or constraint it must preserve, and do
-not imply that the approach or contribution has been approved. Do not replace an
-applicable reporter-requested decision with a generic request to review an
-implementation or test plan. Recommend reproduction only when confirming the
+not imply that the approach or contribution has been approved (for example,
+"Decide whether to invite the reporter's offered PR..."—framing it as a
+maintainer decision preserves the offer without promising acceptance or needing
+"not approval" disclaimers). Do not replace an applicable reporter-requested
+decision with a generic request to review an implementation or test plan. Recommend reproduction only when confirming the
 behavior is the next useful step, including essential prerequisites. Omit
 `Next action:` rather than inventing a test plan, optional improvement, or
 filler action when the readiness and disposition recommendation is sufficient.
@@ -242,8 +252,21 @@ Write a short, self-contained maintainer handoff in plain English:
   the line when readiness and disposition alone are sufficient. When readiness
   is **Needs author information**, address the author directly in the
   `Next action:` line (for example, "Please share..." or "Please provide...")
-  rather than phrasing the request in the third person. When recommending
-  **Not planned**, do not invite a PR.
+  rather than phrasing the request in the third person:
+  - Acknowledge what the author already provided or explained (such as inline
+    code/files, why they could not create a StackBlitz, or a request for a
+    starting template).
+  - Tailor the request to the options that actually fit the report instead of
+    listing every reproduction format—for example, ask to push pasted files to
+    a minimal repo or sandbox rather than asking for a docs/Storybook repro for
+    custom app setup, and do not ask for a docs example the author already said
+    they could not find (note a maintainer can share a starting template, or
+    suggest a minimal repo).
+  - State plainly what is needed (for a missing reproduction, so a maintainer
+    can run it directly)—never cite "the policy" or note that inline code "has
+    not been inspected". Put the author request once in `Next action:` rather
+    than repeating it in the summary.
+  When recommending **Not planned**, do not invite a PR.
 
 Before finalizing the comment, check: does this handoff explain the
 recommendation and identify the decision that moves the issue forward, rather

@@ -1,0 +1,355 @@
+{
+  "source_repo": "adobe/react-spectrum",
+  "description": "Optional maintainer-labeled golden expectations for adobe/react-spectrum issues. Keyed by issue number; every expectation field (split, readiness, disposition, issue_type, support_evidence, add_labels, note) is optional.",
+  "decisions": {
+    "10182": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Team investment candidate",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Active virtualized Table keyboard navigation bug with CodeSandbox repro where scrollIntoView jumps focus out of view with sticky headers and no practical userland workaround."
+    },
+    "10220": {
+      "split": "holdout",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Team investment candidate",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "High-impact VoiceOver AT barrier in active RAC ComboBox reproducing on official docs with no workaround evident."
+    },
+    "10229": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Not planned (non-goal)",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Button onPress failure occurs only under Vimium's third-party synthetic events while normal mouse and keyboard activation works."
+    },
+    "10245": {
+      "split": "dev",
+      "readiness": "Needs author information",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "",
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Maintainer-confirmed: vague docs/onboarding feedback asking for unstyled examples without naming which docs page, component, starter, or styling flavor was tried; needs more info rather than Feature/Contribution-dependent."
+    },
+    "10292": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Contribution-dependent",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Valid nested Tabs transition bug with StackBlitz repro, with clean CSS and prop workarounds documented in the report."
+    },
+    "10313": {
+      "split": "holdout",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Not planned (non-goal)",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Targets engines below Baseline Widely Available (Chrome < 112 / Chromium 99 CEP) due to native CSS nesting; non-goal takes precedence over missing sandbox."
+    },
+    "10395": {
+      "split": "holdout",
+      "readiness": "Ready for maintainer review",
+      "disposition": [
+        "Contribution-dependent",
+        "Team investment candidate"
+      ],
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "FocusScope Tab interception skips browser-native keyboard-focusable scrollers (StackBlitz repro); borderline between contribution-dependent (tabIndex={0} workaround noted with tradeoff) and team investment (WCAG 2.1.1 impact)."
+    },
+    "10411": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Contribution-dependent",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Valid S2 Tooltip documentation code-sample bug placing TooltipTrigger props on Tooltip."
+    },
+    "10423": {
+      "split": "holdout",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Contribution-dependent",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "RAC Table drag-handle bug reproducing on official docs with clean workarounds noted in the report (pointer-events: auto or dragging the row)."
+    },
+    "10499": {
+      "split": "dev",
+      "readiness": "Needs author information",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "Feature",
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "New public useDragAndDrop API request lacking a concrete user workflow or example explaining why focus should leave the dropped row."
+    },
+    "10500": {
+      "split": "dev",
+      "readiness": "Needs author information",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "Bug",
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Runtime crash report with pasted inline JSX only; requires an online sandbox, official docs repro, or Storybook story."
+    },
+    "10529": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": [
+        "Not planned (non-goal)",
+        "Maintainer decision needed"
+      ],
+      "issue_type": "Feature",
+      "add_labels": [],
+      "note": "Filed under bug template for Spectrum V3 TableView (3.47.3) with a parenthetical RAC Table mention; requests a new selectAllLabel/aria-label customization API with a concrete multi-table use case, so either Not planned (V3 feature) or Maintainer decision needed (new RAC API) is reasonable."
+    },
+    "10611": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Contribution-dependent",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Static subpath export bug (TokenFieldContext exported with export type) inspectable without a sandbox, with a clean root-barrel import workaround."
+    },
+    "10641": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Not planned (non-goal)",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "DatePicker VoiceOver announcement bug on Safari 26 that the report itself confirms already works as expected on Safari 27 (upstream OS/browser bug)."
+    },
+    "10646": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": [
+        "Not planned (non-goal)",
+        "Maintainer decision needed"
+      ],
+      "issue_type": "Feature",
+      "add_labels": [],
+      "note": "Proposes non-ARIA NumberField modifier steps and drag-scrubber; borderline at fresh intake between userland-composable non-goal and new public API decision."
+    },
+    "10749": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Maintainer decision needed",
+      "issue_type": null,
+      "support_evidence": "unresolved",
+      "add_labels": [],
+      "note": "Missing-interaction report (mouse drag on Sheet handle); visible handle, docs repro, and bug template do not establish mouse-drag support, so support evidence is unresolved."
+    },
+    "10755": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Not planned (non-goal)",
+      "issue_type": [
+        "Bug",
+        "Feature"
+      ],
+      "add_labels": [],
+      "note": "Requests runtime UI component and keyboard compatibility for preact/compat (Preact 11), an unsupported UI framework; either Bug or Feature classification is reasonable."
+    },
+    "10806": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Team investment candidate",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Core mobile interaction bug in active RAC SearchField on iOS Safari reproducing on official docs with no workaround evident."
+    },
+    "10843": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "Feature",
+      "add_labels": [],
+      "note": "Asks about Autocomplete RC-to-stable timeline alongside a concrete ListBox virtual-focus API proposal (shouldUseVirtualFocus) needing maintainer decision."
+    },
+    "10858": {
+      "split": "dev",
+      "readiness": "Needs author information",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "Bug",
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Runtime Picker performance bug whose only repro is a standalone GitHub repo requiring local clone/install instead of an online sandbox."
+    },
+    "10873": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": [
+        "Team investment candidate",
+        "Contribution-dependent"
+      ],
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Static package.json export / missing .d.ts regression in active @react-spectrum/s2 (./page.css) breaking noUncheckedSideEffectImports with no sandbox required; either team investment or contribution-dependent is reasonable."
+    },
+    "10880": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": [
+        "Contribution-dependent",
+        "Team investment candidate"
+      ],
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Static TypeScript declaration mismatch in optimize-locales-plugin (readonly string[] vs Next 16.4 NextConfig) inspectable from quoted types/errors without a sandbox; either contribution-dependent or team investment is reasonable."
+    },
+    "10902": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Not planned (non-goal)",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Disabling an open Select mid-interaction is an a11y/UX anti-pattern; non-goal takes precedence over the lack of an online sandbox."
+    },
+    "10913": {
+      "split": "dev",
+      "readiness": "Needs author information",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "Bug",
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "WebKit animation/Escape dismissal bug providing only inline JSX and Playwright prose steps without an online sandbox or Storybook repro."
+    },
+    "10924": {
+      "split": "holdout",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Contribution-dependent",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Stacked Sheet visual flash in Firefox behind an opt-in scroll-driven-animations flag (StackBlitz repro) with a clean one-line CSS workaround in the report."
+    },
+    "10954": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "Feature",
+      "add_labels": [],
+      "note": "Proposes a new public direction override prop on I18nProvider with a concrete LTR-layout/RTL-locale use case requiring maintainer API approval."
+    },
+    "10957": {
+      "split": "holdout",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "Feature",
+      "add_labels": [],
+      "note": "Requests exposing internal useIsHidden() or a new collection-building escape hatch with a concrete use case; exposing internals requires maintainer decision."
+    },
+    "10963": {
+      "split": "holdout",
+      "readiness": "Ready for maintainer review",
+      "disposition": [
+        "Not planned (non-goal)",
+        "Maintainer decision needed"
+      ],
+      "issue_type": "Feature",
+      "add_labels": [],
+      "note": "Requests an isNonModal prop on Modal/ModalOverlay that disables modal semantics; either Not planned (contradicts modal semantics) or Maintainer decision needed (new public API with drawer use case) is reasonable."
+    },
+    "10975": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Team investment candidate",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Build-time macro compilation failure in active @react-spectrum/ai prose() with a linked StackBlitz repro and no workaround evident."
+    },
+    "11035": {
+      "split": "holdout",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Team investment candidate",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Active S2 TableView bug with StackBlitz repro where wrapped rows disappear into blank space when scrolling back up, with no workaround evident."
+    },
+    "11059": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": [
+        "Team investment candidate",
+        "Contribution-dependent"
+      ],
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "S2 SegmentedControl focuses an unselected item on tab entry via useToggleButtonGroup/useToolbar; either team investment or contribution-dependent is reasonable. (Later-only: team discussion compared this to useSelectableCollection behavior.)"
+    },
+    "11063": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "TokenField stale-selection crash has a StackBlitz repro but relies on a synthetic trigger button, leaving real-world reachability uncertain."
+    },
+    "11086": {
+      "split": "holdout",
+      "readiness": "Needs author information",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "Bug",
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Missing reproduction details needed to proceed."
+    },
+    "11092": {
+      "split": "dev",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "Feature",
+      "add_labels": [],
+      "note": "Reasonable enhancement proposing a new public API prop; needs maintainer decision on API surface and precedence."
+    },
+    "11099": {
+      "split": "holdout",
+      "readiness": "Ready for maintainer review",
+      "disposition": [
+        "Not planned (non-goal)",
+        "Maintainer decision needed"
+      ],
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "iPhone Mirroring phantom mouse pointerdown with StackBlitz/docs repro; either Not planned (companion-tool/OS quirk) or Maintainer decision needed (borderline input path and workaround tradeoff) is reasonable."
+    },
+    "11100": {
+      "split": "holdout",
+      "readiness": "Ready for maintainer review",
+      "disposition": [
+        "Team investment candidate",
+        "Contribution-dependent"
+      ],
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Accessibility/axe landmark issue in S2; either team investment or contribution-dependent is reasonable."
+    },
+    "11102": {
+      "split": "holdout",
+      "readiness": "Ready for maintainer review",
+      "disposition": "Not planned (non-goal)",
+      "issue_type": "Bug",
+      "add_labels": [],
+      "note": "Observed only in dev-mode inspector/emulation workflows, not real-device QA paths."
+    },
+    "11103": {
+      "split": "dev",
+      "readiness": "Needs author information",
+      "disposition": "Maintainer decision needed",
+      "issue_type": "Bug",
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Runtime infinite-loop crash in useSelectableCollection/ComboBox with diagnosis and prose steps only; lacks an online sandbox, docs repro, or Storybook story."
+    }
+  }
+}

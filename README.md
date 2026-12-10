@@ -21,7 +21,9 @@ and general live labeling are not enabled.
 
 ## Policy
 
-Issues follow [the issue triage policy](.github/triage/issues.md).
+Issues follow [the core issue triage policy](.github/triage/issues.md), with
+the conditional [missing-interaction evidence gate](.github/triage/issues-evidence-gate.md)
+and [comment/digest formatting guide](.github/triage/issues-output.md).
 PRs follow [the PR triage policy](.github/triage/pull-requests.md).
 The explicit `item_number` selects the target; no age, label, or
 team-author filters are applied, though draft PRs are skipped deterministically
@@ -45,10 +47,11 @@ filter manual runs. Future entries need verified membership evidence:
 ]
 ```
 
-Issue triage separates readiness, policy-backed disposition recommendation,
+Issue triage separates readiness, policy-backed recommended handling,
 next action, and Bug/Feature classification. Using only evidence already read,
 it recommends **team investment candidate**, **contribution-dependent** (noting
-whether a PR is ready for implementation or needs API/design agreement first),
+whether an in-scope implementation still needs accessibility, design, or
+shared-core agreement before coding),
 **not planned (non-goal)**, or **maintainer decision needed**. Active
 investment candidates are `@react-spectrum/s2`, `react-aria-components`,
 `react-aria` hooks, `react-stately`, `@internationalized/*`, and
@@ -58,12 +61,20 @@ accepted). Environment support covers the last two OS versions, browsers
 meeting Baseline Widely Available, and supported OS/browser/AT pairings.
 Recommendations never close issues, promise contribution acceptance, or claim
 team commitment, and missing evidence is treated as unknown rather than a
-negative finding. It prioritizes the reporter's actual request, attributes
-claims, and stops gathering evidence once a useful handoff is possible.
-Otherwise it identifies one blocking gap; access limits are not treated as
-missing author information. Upstream lookups default to zero and may resolve
-only a blocking routing or readiness question, not investigate causes, judge
-disposition or risk, or validate fixes.
+negative finding. For reports of a missing interaction or input modality, an
+explicit evidence gate distinguishes observed behavior, expected behavior, and
+support evidence (`established`, `confirmed unimplemented (in scope)`,
+`explicitly excluded`, or `unresolved`) before prioritization, so general
+environment support, a visible drag handle, or an official reproduction cannot
+be treated as proof that a specific gesture is supported. It prioritizes the
+reporter's actual request, attributes claims, and stops gathering evidence once
+a useful handoff is possible. Otherwise it identifies one blocking gap; access
+limits are not treated as missing author information. Upstream lookups default
+to zero and may resolve only a blocking factual question that changes routing,
+readiness, or a missing-interaction support boundary (such as package/layer
+ownership or whether official docs establish or exclude a reported interaction),
+never to investigate root causes, assess fix viability or risk, or validate
+fixes.
 
 Classification is independent: **Bug** for reported broken behavior, **Feature**
 for new capabilities, **neither** for clearly different work, and **uncertain**
@@ -73,7 +84,7 @@ coverage details appear only in the digest's **Decision** and **Run notes**
 sections, alongside **Evidence / blocking gaps**.
 
 Lab issue comments are self-contained maintainer handoffs, not execution
-reports. They include the readiness assessment, suggested disposition and
+reports. They include the readiness assessment, recommended handling and
 policy reason (framed as a maintainer recommendation, never a commitment,
 closure, or contribution promise), next action, and any unresolved decision
 or decision-changing caveat. They omit metadata bookkeeping, routine inspection
@@ -246,3 +257,82 @@ exists. Runner loss or cancellation can still prevent an upload.
 Steering warnings and early reports cannot guarantee publication if one model
 response spends the remaining budget before a warning is delivered. Inspect
 the run's usage and proxy diagnostics before treating HTTP 403 as a bad token.
+
+## Regression evaluation
+
+The local evaluation kit lives in [evals/](evals/), kept separate from the
+live workflow under `.github/`:
+
+```text
+evals/
+├── cases/                       # Answer keys (only folder maintainers edit)
+│   ├── golden-decisions.json    # Real issues + maintainer-approved answers (dev / holdout)
+│   └── sheet-fixtures.json      # 7 frozen edge-case tests for the evidence gate
+├── lib/                         # Shared policy runner, grader, and batch engine
+├── run.js                       # Single CLI entry point
+└── evals.test.js                # Unit tests for the harness (0 AI calls)
+```
+
+Run the zero-credit checks first:
+
+```sh
+node --test evals/evals.test.js
+node evals/run.js fixtures --validate
+```
+
+### Frozen edge-case fixtures
+
+Run the 7 Sheet evidence-gate scenarios with the tool-disabled Copilot CLI (or
+compare against an older git revision):
+
+```sh
+node evals/run.js fixtures --run
+node evals/run.js fixtures --run --git-ref 54eb013f3b --runs 3
+```
+
+Use `fixtures --evaluate <file.json>` to score saved outputs without model
+calls, or `fixtures --dump-prompts <dir>` to inspect prompts.
+
+### Real-issue batch evaluation (no Actions credits)
+
+By default, `batch` runs all issues in
+[evals/cases/golden-decisions.json](evals/cases/golden-decisions.json) as fresh
+intake (0 comments, no labels/type) using your local Copilot CLI (`gpt-5.6-luna`,
+`effort=medium`, `--available-tools=none --disable-builtin-mcps`). Completed
+batches are cached by SHA-256 of the policy, prompt, and runner config under
+`--out-dir` (default `/tmp/rsp-issue-eval`), writing `report/report.md` and
+`report/results.json`.
+
+```sh
+# Evaluate the full golden suite (resumable)
+node evals/run.js batch --concurrency 4 --out-dir /tmp/rsp-eval-golden
+
+# Spot-check specific issues or sweep recent months
+node evals/run.js batch --issue-numbers "11100,11102" --out-dir /tmp/rsp-eval-spot
+node evals/run.js batch --months 6 --limit 25 --batch-size 5 --out-dir /tmp/rsp-eval-6m
+
+# Compare against an older policy revision
+node evals/run.js batch --git-ref 54eb013f3b --out-dir /tmp/rsp-eval-before
+
+# Re-grade saved results after editing golden-decisions.json (0 AI calls)
+node evals/run.js regrade --out-dir /tmp/rsp-eval-golden
+```
+
+Add or update a golden entry directly in `evals/cases/golden-decisions.json` or
+with the validated helper:
+
+```sh
+node evals/run.js set-golden \
+  --issue 11059 \
+  --split dev \
+  --readiness "Ready for maintainer review" \
+  --disposition "Team investment candidate" \
+  --issue-type Bug \
+  --note "Focus should start on the selected item"
+```
+
+Pass `--model <model>`, `--copilot-bin <path>`, or `--runner "<cmd>"` to switch
+models or CLIs (custom `--runner` commands are trusted operator code and must
+enforce their own tool/network restrictions). Run `node evals/run.js --help`
+for all options.
+

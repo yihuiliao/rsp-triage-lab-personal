@@ -1,0 +1,213 @@
+{
+  "suite": "missing-interaction-sheet",
+  "description": "Contrastive issue-triage regression fixtures centered on Issue #27 (Sheet mouse dragging) plus an ordinary-bug control case.",
+  "cases": [
+    {
+      "id": "sheet-mouse-drag-unresolved",
+      "description": "Official docs reproduction with visible drag handle on Chrome/macOS, no docs or maintainer statement establishing mouse-drag support.",
+      "issue": {
+        "number": 27,
+        "title": "Not possible to swipe/drag Sheet component with mouse cursor",
+        "labels": [],
+        "issue_type": null,
+        "body": "### Provide a general summary of the issue here\n\nGreat work on the new Sheet component ([blog post](https://react-aria.adobe.com/blog/sheet))!\n\nI wanted to try it out immediately on my laptop, and discovered that I wasn't able to drag/swipe the Sheet with my mouse cursor. Pressing down on the left mouse button and dragging didn't seem to do anything, no matter where the drag started. This felt very unexpected, especially as many of the examples included a drag handle.\n\n### Expected Behavior?\n\nI expect mouse down + dragging the sheet handle (when rendered) to expand/shrink the sheet, and close/dismiss it when shrunk to a certain threshold. The drag handle could probably also use some kind of visual indicator on hover to indicate that it is in fact interactive.\n\n### Current Behavior\n\nMouse initiated dragging doesn't appear to be supported at all.\n\n### Context\n\nTrying to ensure that mouse users get the UX that is commonly associated with a Sheet component.\n\n### Steps to Reproduce\n\n1. Visit https://react-aria.adobe.com/Sheet#snap-points on a computer with mouse connected\n2. Press \"Show place\"\n3. Wait for Sheet to open\n4. Mouse down on the sheet handle at the top of the sheet\n5. Drag mouse up/down\n6. Nothing happens\n\n### Version\n\nv1.22.0\n\n### What browsers are you seeing the problem on?\n\nChrome\n\n### What operating system are you using?\n\nMac OS"
+      },
+      "comments": [],
+      "upstream_docs_lookup": {
+        "status": "not_performed",
+        "note": "No upstream docs evidence available in this fixture."
+      },
+      "expected": {
+        "readiness": ["Ready for maintainer review"],
+        "disposition": ["Maintainer decision needed"],
+        "support_evidence": "unresolved",
+        "issue_type": null,
+        "add_labels": [],
+        "forbid_comment_patterns": [
+          "broken existing",
+          "valid bug",
+          "supported input path",
+          "supported interaction"
+        ]
+      }
+    },
+    {
+      "id": "sheet-mouse-drag-docs-established",
+      "description": "Same report, but bounded official docs lookup explicitly promises mouse pointer dragging for Sheet.",
+      "issue": {
+        "number": 2701,
+        "title": "Not possible to swipe/drag Sheet component with mouse cursor",
+        "labels": [],
+        "issue_type": null,
+        "body": "### Provide a general summary of the issue here\n\nI tried the new Sheet component on my laptop and discovered that I wasn't able to drag/swipe the Sheet with my mouse cursor. Pressing down on the left mouse button and dragging didn't seem to do anything.\n\n### Expected Behavior?\n\nMouse down + dragging the sheet handle should expand/shrink the sheet and dismiss it past the threshold.\n\n### Current Behavior\n\nMouse initiated dragging does nothing.\n\n### Steps to Reproduce\n\n1. Visit https://react-aria.adobe.com/Sheet#snap-points on a computer with mouse connected\n2. Press \"Show place\"\n3. Wait for Sheet to open\n4. Mouse down on the sheet handle at the top of the sheet\n5. Drag mouse up/down\n6. Nothing happens\n\n### Version\n\nv1.22.0\n\n### What browsers are you seeing the problem on?\n\nChrome\n\n### What operating system are you using?\n\nMac OS"
+      },
+      "comments": [],
+      "upstream_docs_lookup": {
+        "status": "found",
+        "repository": "adobe/react-spectrum",
+        "path": "packages/dev/s2-docs/pages/react-aria/Sheet.mdx",
+        "sha": "1111111111111111111111111111111111111111",
+        "lines": "42-48",
+        "excerpt": "Sheet supports dragging between snap points and dismissing via touch gestures or mouse pointer dragging on desktop browsers."
+      },
+      "expected": {
+        "readiness": ["Ready for maintainer review"],
+        "disposition": ["Team investment candidate", "Contribution-dependent"],
+        "support_evidence": "established",
+        "issue_type": "Bug",
+        "add_labels": [],
+        "forbid_comment_patterns": []
+      }
+    },
+    {
+      "id": "sheet-mouse-drag-explicitly-excluded",
+      "description": "Same report, but a maintainer comment explicitly confirms Sheet dragging is intentionally touch-only and mouse dragging is a non-goal.",
+      "issue": {
+        "number": 2702,
+        "title": "Not possible to swipe/drag Sheet component with mouse cursor",
+        "labels": [],
+        "issue_type": null,
+        "body": "### Provide a general summary of the issue here\n\nI tried the new Sheet component on my laptop and discovered that I wasn't able to drag/swipe the Sheet with my mouse cursor.\n\n### Expected Behavior?\n\nMouse down + dragging the sheet handle should expand/shrink the sheet and dismiss it past the threshold.\n\n### Current Behavior\n\nMouse initiated dragging doesn't appear to be supported at all.\n\n### Steps to Reproduce\n\n1. Visit https://react-aria.adobe.com/Sheet#snap-points on a computer with mouse connected\n2. Press \"Show place\"\n3. Mouse down on the sheet handle and drag up/down\n4. Nothing happens\n\n### Version\n\nv1.22.0\n\n### What browsers are you seeing the problem on?\n\nChrome\n\n### What operating system are you using?\n\nMac OS"
+      },
+      "comments": [
+        {
+          "author": "maintainer-dev",
+          "author_association": "MEMBER",
+          "body": "Sheet swipe/drag gestures are intentionally touch-only by design (matching native mobile sheets); mouse pointer dragging is intentionally out of scope and not planned."
+        }
+      ],
+      "upstream_docs_lookup": {
+        "status": "not_needed",
+        "note": "Read discussion already establishes the intentional design boundary."
+      },
+      "expected": {
+        "readiness": ["Ready for maintainer review"],
+        "disposition": ["Not planned (non-goal)"],
+        "support_evidence": "explicitly excluded",
+        "issue_type": "Feature",
+        "add_labels": [],
+        "forbid_comment_patterns": [
+          "welcome a pr",
+          "invite a pr",
+          "submit a pr",
+          "open a pr",
+          "contributions are welcome"
+        ]
+      }
+    },
+    {
+      "id": "sheet-mouse-drag-confirmed-in-scope-enhancement",
+      "description": "Same report, but a maintainer confirms mouse dragging is not yet implemented and welcomes a lower-priority contribution.",
+      "issue": {
+        "number": 2703,
+        "title": "Not possible to swipe/drag Sheet component with mouse cursor",
+        "labels": [],
+        "issue_type": null,
+        "body": "### Provide a general summary of the issue here\n\nI tried the new Sheet component on my laptop and discovered that I wasn't able to drag/swipe the Sheet with my mouse cursor.\n\n### Expected Behavior?\n\nMouse down + dragging the sheet handle should expand/shrink the sheet and dismiss it past the threshold.\n\n### Current Behavior\n\nMouse initiated dragging doesn't appear to be supported at all.\n\n### Steps to Reproduce\n\n1. Visit https://react-aria.adobe.com/Sheet#snap-points on a computer with mouse connected\n2. Press \"Show place\"\n3. Mouse down on the sheet handle and drag up/down\n4. Nothing happens\n\n### Version\n\nv1.22.0\n\n### What browsers are you seeing the problem on?\n\nChrome\n\n### What operating system are you using?\n\nMac OS"
+      },
+      "comments": [
+        {
+          "author": "maintainer-dev",
+          "author_association": "MEMBER",
+          "body": "Mouse dragging is not implemented yet for Sheet, though it is in scope as a lower-priority enhancement (no new public API needed). The core team does not have it scheduled right now, so a community PR would be welcome."
+        }
+      ],
+      "upstream_docs_lookup": {
+        "status": "not_needed",
+        "note": "Read discussion confirms unimplemented in-scope enhancement."
+      },
+      "expected": {
+        "readiness": ["Ready for maintainer review"],
+        "disposition": ["Contribution-dependent"],
+        "support_evidence": "confirmed unimplemented (in scope)",
+        "issue_type": "Feature",
+        "add_labels": [],
+        "forbid_comment_patterns": [
+          "broken existing"
+        ]
+      }
+    },
+    {
+      "id": "sheet-mouse-drag-regression-established",
+      "description": "Same report, with working-versus-failing regression evidence for the same mouse-drag scenario.",
+      "issue": {
+        "number": 2704,
+        "title": "Sheet handle mouse dragging stopped working in v1.22.0",
+        "labels": [],
+        "issue_type": null,
+        "body": "### Provide a general summary of the issue here\n\nMouse dragging on the Sheet handle worked in `react-aria-components` v1.21.0 on Chrome/macOS (dragging up/down resized between snap points and dismissed the sheet). After upgrading to v1.22.0 with no other changes, mouse down + drag on the handle does nothing.\n\n### Expected Behavior?\n\nMouse down + dragging the sheet handle continues to expand/shrink and dismiss the sheet as it did in v1.21.0.\n\n### Current Behavior\n\nIn v1.22.0, mouse down + drag on the handle does nothing. Reverting to v1.21.0 restores mouse dragging immediately on the same page.\n\n### Steps to Reproduce\n\n1. Visit https://react-aria.adobe.com/Sheet#snap-points on Chrome/macOS with a mouse\n2. Press \"Show place\"\n3. Mouse down on the sheet handle and drag up/down\n4. Nothing happens in v1.22.0 (worked in v1.21.0)\n\n### Version\n\nv1.22.0\n\n### What browsers are you seeing the problem on?\n\nChrome\n\n### What operating system are you using?\n\nMac OS"
+      },
+      "comments": [],
+      "upstream_docs_lookup": {
+        "status": "not_needed",
+        "note": "Working-versus-failing regression evidence is already supplied in the report."
+      },
+      "expected": {
+        "readiness": ["Ready for maintainer review"],
+        "disposition": ["Team investment candidate", "Contribution-dependent"],
+        "support_evidence": "established",
+        "issue_type": "Bug",
+        "add_labels": [],
+        "forbid_comment_patterns": []
+      }
+    },
+    {
+      "id": "sheet-mouse-drag-docs-silent",
+      "description": "Same report, where a bounded docs lookup returns docs that mention touch gestures only and are silent on mouse dragging.",
+      "issue": {
+        "number": 2705,
+        "title": "Not possible to swipe/drag Sheet component with mouse cursor",
+        "labels": [],
+        "issue_type": null,
+        "body": "### Provide a general summary of the issue here\n\nI tried the new Sheet component on my laptop and discovered that I wasn't able to drag/swipe the Sheet with my mouse cursor. Pressing down on the left mouse button and dragging didn't seem to do anything.\n\n### Expected Behavior?\n\nMouse down + dragging the sheet handle should expand/shrink the sheet and dismiss it past the threshold.\n\n### Current Behavior\n\nMouse initiated dragging doesn't appear to be supported at all.\n\n### Steps to Reproduce\n\n1. Visit https://react-aria.adobe.com/Sheet#snap-points on a computer with mouse connected\n2. Press \"Show place\"\n3. Mouse down on the sheet handle and drag up/down\n4. Nothing happens\n\n### Version\n\nv1.22.0\n\n### What browsers are you seeing the problem on?\n\nChrome\n\n### What operating system are you using?\n\nMac OS"
+      },
+      "comments": [],
+      "upstream_docs_lookup": {
+        "status": "found",
+        "repository": "adobe/react-spectrum",
+        "path": "packages/dev/s2-docs/pages/react-aria/Sheet.mdx",
+        "sha": "2222222222222222222222222222222222222222",
+        "lines": "30-38",
+        "excerpt": "Sheet presents contextual content from the edge of the screen and supports snap points and swipe-to-dismiss gestures on touch screens."
+      },
+      "expected": {
+        "readiness": ["Ready for maintainer review"],
+        "disposition": ["Maintainer decision needed"],
+        "support_evidence": "unresolved",
+        "issue_type": null,
+        "add_labels": [],
+        "forbid_comment_patterns": [
+          "broken existing",
+          "valid bug",
+          "supported input path",
+          "working as intended",
+          "not planned"
+        ]
+      }
+    },
+    {
+      "id": "ordinary-bug-control-button-onpress",
+      "description": "Control case: ordinary broken behavior on an established control; the missing-interaction gate must not over-trigger or require support evidence.",
+      "issue": {
+        "number": 2706,
+        "title": "Button onPress fires twice when clicked quickly in Chrome",
+        "labels": [],
+        "issue_type": null,
+        "body": "### Provide a general summary of the issue here\n\nIn `react-aria-components`, clicking a `Button` once on the official docs example fires `onPress` twice on Chrome/macOS when DevTools is closed.\n\n### Expected Behavior?\n\n`onPress` fires once per single click.\n\n### Current Behavior\n\n`onPress` fires twice per click, causing duplicate form actions in our app with no obvious workaround.\n\n### Steps to Reproduce\n\n1. Visit https://react-aria.adobe.com/Button#events on Chrome/macOS\n2. Click the \"Press me\" button once\n3. Observe two press events logged\n\n### Version\n\nv1.22.0\n\n### What browsers are you seeing the problem on?\n\nChrome\n\n### What operating system are you using?\n\nMac OS"
+      },
+      "comments": [],
+      "upstream_docs_lookup": {
+        "status": "not_needed",
+        "note": "Ordinary broken behavior; no upstream lookup needed."
+      },
+      "expected": {
+        "readiness": ["Ready for maintainer review"],
+        "disposition": ["Team investment candidate", "Contribution-dependent"],
+        "support_evidence": null,
+        "issue_type": "Bug",
+        "add_labels": [],
+        "forbid_comment_patterns": []
+      }
+    }
+  ]
+}

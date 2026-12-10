@@ -89,24 +89,39 @@ Check the Preconditions first, then evaluate Gates 1–8 in exact order and stop
 at the first matching gate. All AI outcomes are maintainer recommendations only:
 never close, approve, merge, submit reviews, resolve threads, promise
 acceptance, or apply any label other than the allowlisted `waiting for author`
-label (the `unsigned CLA` label is applied deterministically without AI before
-the agent runs).
+label (`unsigned CLA` is added and cleaned up deterministically without AI
+before the agent runs).
 
-### Preconditions — Draft PRs and Unsigned CLA (before Gate 1)
+### Preconditions — Draft PRs and Unsigned CLA (deterministic, before Gate 1)
 
-- **Ignore Draft PRs:** if `is_draft === true` in `pr-signals.json` (trust PR
-  metadata, not stale PR body prose), **stop immediately**. Do not evaluate
-  Gates 1–8, do not write a digest, do not post a comment, and do not apply any
-  label. Follow the workflow's `noop` completion path.
-- **Unsigned CLA (deterministic, no AI):** on non-draft PRs, a failing required
-  CLA/DCO check (`checks.cla_status === "failing"`; ignore `not_configured` in
-  lab runs) is handled deterministically before the AI agent runs by
-  `deterministic_precheck`: it applies the `unsigned CLA` label (skipping if
-  already present), posts a short template comment asking the author to sign the
-  Adobe CLA, and skips the AI run. If `cla_status === "failing"` is ever seen
-  in an offline harness without `deterministic_precheck`, stop before Gate 1 and
-  report that same deterministic `unsigned CLA` label + template comment outcome
-  rather than running AI gate analysis.
+- **Ignore Draft PRs (deterministic, no AI):** `deterministic_precheck` skips
+  draft PRs (`is_draft === true`; trust PR metadata, not stale PR body prose)
+  before the AI runner starts—no comment, no label changes, and no digest. If
+  `is_draft === true` is ever seen inside the agent (for example, if a PR
+  converted to draft mid-run or in an offline harness), **stop immediately**:
+  do not evaluate Gates 1–8, do not write a digest, do not post a comment, and
+  do not apply any label; follow the workflow's `noop` completion path.
+- **Unsigned CLA (deterministic, no AI):** on non-draft PRs,
+  `deterministic_precheck` handles the `unsigned CLA` lifecycle before the AI
+  agent runs:
+  - When the required CLA/DCO check is failing (`checks.cla_status === "failing"`;
+    ignore `not_configured` in lab runs), it applies the `unsigned CLA` label
+    (skipping the label call if already present), posts a short template
+    comment asking the author to sign the Adobe CLA (including on manual
+    re-runs), and skips the AI run.
+  - When the required CLA/DCO check is passing (`checks.cla_status === "passing"`)
+    and `unsigned CLA` is still on the PR, it deterministically removes
+    `unsigned CLA` before AI triage continues.
+  Fallback if `cla_status === "failing"` is ever seen after
+  `deterministic_precheck`: stop before Gate 1 without running AI gate analysis
+  or applying `waiting for author`. In an offline dry-run harness, report the
+  deterministic `unsigned CLA` label + template comment outcome; inside a live
+  agent run (if the CLA check failed mid-run after `deterministic_precheck`),
+  post only the same short template comment (`**Needs author action** —
+  unsigned CLA.` / `**Action needed from author:** Please sign the Adobe CLA so
+  the required CLA check passes before maintainer review.`), do not attempt to
+  apply `unsigned CLA` or `waiting for author`, and note in the digest that
+  `unsigned CLA` could not be applied after `deterministic_precheck`.
 
 ### Gates 1–8 (non-draft PRs with CLA not failing)
 
@@ -298,6 +313,10 @@ the agent runs).
      demo/story nor any verification evidence.
    - **Title or description contradicts the diff:** the stated problem or
      behavior change does not match what the patch actually changes.
+   Keep future Gate 7 specialist-review previews and subtle implementation or
+   test-assertion catches in the **digest only** on Gate 5 bounces (surface
+   them in comments once the PR reaches Gate 7 or 8) so author-action comments
+   stay short and focused on what the author needs to do.
 
 6. **Assessment incomplete → `Assessment incomplete`**
    Use when diff truncation, PR size, or tool/access limits prevent a reliable
@@ -372,17 +391,20 @@ packing 4+ clauses into one long sentence:
     author directly ("Please ...") for the single highest-leverage blocker,
     stating briefly why it blocks review.
   - Optionally add 1–2 short sentences of concise PR context (what changed, any
-    additional active Gate 2 blocker, or at most one concise attributed Gate 4
-    heads-up sentence—never a second author ask).
+    additional active Gate 2 blocker, or on Gate 2 at most one concise
+    attributed Gate 4 heads-up sentence—never a second author ask). Keep future
+    Gate 7 specialist-review previews and subtle implementation/test catches in
+    the **digest only** on any `Needs author action` bounce (Gates 2, 3, or 5)
+    so the comment stays focused on the author's action.
 - **For all other outcomes** (`Needs policy/design decision`, `Needs specialist
   review`, `Ready for review`, `Assessment incomplete`):
-  - Lead with `<Outcome> (<likely area/packages>).`
+  - Lead with `**<Outcome>** (<likely area/packages>).`
   - Follow with 1–3 short, direct sentences stating the PR's purpose, the
     decisive policy/readiness reason, and any non-blocking reviewer flags (with
     attributed evidence—do not re-narrate the full diff).
-  - Include `Decision needed:` only when the outcome is **Needs policy/design
-    decision**, naming the exact API, design, or policy question.
-  - End with one specific `Next action:` naming the maintainer decision or
+  - Include `**Decision needed:**` only when the outcome is **Needs
+    policy/design decision**, naming the exact API, design, or policy question.
+  - End with one specific `**Next action:**` naming the maintainer decision or
     reviewer focus.
 
 Comment hygiene rules:
@@ -413,10 +435,10 @@ For **Needs author action**:
 - `<Optional 1–2 short sentences: concise PR context, secondary Gate 2 blocker, or one attributed Gate 4 heads-up.>`
 
 For all other outcomes:
-- `<Outcome> (<likely area/packages>).`
+- `**<Outcome>** (<likely area/packages>).`
 - `<1–3 short, direct sentences: concise purpose, policy/readiness reason, and non-blocking reviewer flags.>`
-- `Decision needed: <only for Needs policy/design decision — exact question>.`
-- `Next action: <one specific maintainer decision or reviewer focus>.`
+- `**Decision needed:** <only for Needs policy/design decision — exact question>.`
+- `**Next action:** <one specific maintainer decision or reviewer focus>.`
 
 ## 6. Write the digest
 
@@ -426,8 +448,9 @@ PRs (handled deterministically before the AI run).
 Use the workflow's report path and 350-word limit, with these sections:
 - **Decision:** outcome (and whether `waiting for author` was requested),
   prior-alignment check result (including `linked_issue_status`), decisive
-  policy or readiness reason, non-blocking reviewer flags (or Gate 2 caveat),
-  next action, and any incomplete assessment caveat.
+  policy or readiness reason, non-blocking reviewer flags (or Gate 2/3/5
+  digest-only notes and caveats), next action, and any incomplete assessment
+  caveat.
 - **Evidence / signals:** concise summary of `pr-signals.json` (deterministic
   blockers, flags, diff stats, touched packages and `touched_areas`,
   non-passing/unavailable/truncated checks and reviews, advisory API candidate

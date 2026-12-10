@@ -32,8 +32,10 @@ jobs:
       checks: read
       statuses: read
     outputs:
-      skip_agent: ${{ steps.cla_check.outputs.skip_agent }}
-      unsigned_cla: ${{ steps.cla_check.outputs.unsigned_cla }}
+      skip_agent: ${{ steps.precheck.outputs.skip_agent }}
+      skip_reason: ${{ steps.precheck.outputs.skip_reason }}
+      unsigned_cla: ${{ steps.precheck.outputs.unsigned_cla }}
+      removed_unsigned_cla: ${{ steps.precheck.outputs.removed_unsigned_cla }}
     steps:
       - name: Checkout triage scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,8 +45,8 @@ jobs:
             .github/triage
           sparse-checkout-cone-mode: true
           fetch-depth: 1
-      - name: Check deterministic CLA gate
-        id: cla_check
+      - name: Run deterministic PR pre-checks
+        id: precheck
         env:
           GH_TOKEN: ${{ github.token }}
           ITEM_NUMBER: ${{ inputs.item_number }}
@@ -53,9 +55,8 @@ jobs:
           const fs = require("node:fs");
           const { execFileSync } = require("node:child_process");
           const {
-            UNSIGNED_CLA_LABEL,
-            UNSIGNED_CLA_COMMENT,
-            checkPrClaStatus
+            checkPrClaStatus,
+            planDeterministicPrPrecheck
           } = require(`${process.env.GITHUB_WORKSPACE}/.github/triage/pr-signals.js`);
 
           const repo = "yihuiliao/rsp-triage-lab-personal";
@@ -74,30 +75,50 @@ jobs:
           }
 
           let skipAgent = false;
+          let skipReason = "";
           let unsignedCla = false;
+          let removedUnsignedCla = false;
+
           if (issue.pull_request) {
-            const cla = checkPrClaStatus({ repo, prNumber: issue.number });
-            if (!cla.is_draft && cla.cla_status === "failing") {
-              unsignedCla = true;
-              skipAgent = true;
-              const existingLabels = new Set(
-                (Array.isArray(issue.labels) ? issue.labels : [])
-                  .map((label) => (typeof label === "string" ? label : label && label.name))
-                  .filter(Boolean)
-                  .map((name) => name.toLowerCase())
-              );
-              if (!existingLabels.has(UNSIGNED_CLA_LABEL.toLowerCase())) {
+            const cla = issue.draft === true
+              ? { is_draft: true, cla_status: "skipped_draft", checks_error: null }
+              : checkPrClaStatus({ repo, prNumber: issue.number });
+            const plan = planDeterministicPrPrecheck({
+              isDraft: Boolean(cla.is_draft),
+              claStatus: cla.cla_status,
+              existingLabels: issue.labels
+            });
+
+            skipAgent = plan.skip_agent;
+            skipReason = plan.skip_reason;
+            unsignedCla = plan.unsigned_cla;
+
+            if (plan.add_labels.length > 0) {
+              execFileSync("gh", [
+                "api", "--method", "POST", `repos/${repo}/issues/${issue.number}/labels`, "--input", "-"
+              ], {
+                input: JSON.stringify({ labels: plan.add_labels }),
+                encoding: "utf8"
+              });
+            }
+            for (const label of plan.remove_labels) {
+              try {
                 execFileSync("gh", [
-                  "api", "--method", "POST", `repos/${repo}/issues/${issue.number}/labels`, "--input", "-"
-                ], {
-                  input: JSON.stringify({ labels: [UNSIGNED_CLA_LABEL] }),
-                  encoding: "utf8"
-                });
+                  "api", "--method", "DELETE", `repos/${repo}/issues/${issue.number}/labels/${encodeURIComponent(label)}`
+                ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+                removedUnsignedCla = true;
+              } catch (err) {
+                const detail = `${err && err.stderr ? err.stderr : ""}\n${err && err.message ? err.message : ""}`;
+                if (!/\b404\b/.test(detail)) {
+                  throw err;
+                }
               }
+            }
+            if (plan.post_comment) {
               execFileSync("gh", [
                 "api", "--method", "POST", `repos/${repo}/issues/${issue.number}/comments`, "--input", "-"
               ], {
-                input: JSON.stringify({ body: UNSIGNED_CLA_COMMENT }),
+                input: JSON.stringify({ body: plan.post_comment }),
                 encoding: "utf8"
               });
             }
@@ -105,7 +126,7 @@ jobs:
 
           fs.appendFileSync(
             process.env.GITHUB_OUTPUT,
-            `skip_agent=${skipAgent}\nunsigned_cla=${unsignedCla}\n`
+            `skip_agent=${skipAgent}\nskip_reason=${skipReason}\nunsigned_cla=${unsignedCla}\nremoved_unsigned_cla=${removedUnsignedCla}\n`
           );
           EOF
 
@@ -237,16 +258,33 @@ step. Use its `repo`, `item_number`, `kind`, and `date`; do not revalidate raw
 dispatch input or select another target. If this metadata is missing or invalid,
 stop without publishing.
 
-If `kind` is `pull_request` and `is_draft` is `true` in `triage-item.json` (or
-`/tmp/gh-aw/agent/pr-signals.json`), ignore the draft PR immediately: do **not**
-read further PR content, write a report file, call `upload_artifact`, call
-`add_comment`, call `add_labels`, or call `set_issue_type`. Call `noop` once
-noting that draft PRs are ignored, and stop.
+Draft PRs (`is_draft === true`) and non-draft PRs with an unsigned CLA
+(`cla_status === "failing"`) are handled deterministically in
+`deterministic_precheck` before the AI agent runs: draft PRs are ignored
+immediately without starting the agent (no comment, no label, no digest);
+unsigned-CLA PRs receive the `unsigned CLA` label and a short template comment
+and skip the AI run; and non-draft PRs whose CLA check is now passing
+(`cla_status === "passing"`) have any stale `unsigned CLA` label removed
+deterministically before AI triage begins. The agent itself never applies or
+removes `unsigned CLA`.
 
-Non-draft PRs with an unsigned CLA (`cla_status === "failing"`) are handled
-deterministically in `deterministic_precheck` before the agent runs (applying
-`unsigned CLA`, posting a short template comment, and skipping the AI run). The
-agent itself never applies `unsigned CLA`.
+Fallback guards:
+- If `kind` is `pull_request` and `is_draft` is `true` in `triage-item.json`
+  (or `/tmp/gh-aw/agent/pr-signals.json`)—for example, if a PR flipped to draft
+  between `deterministic_precheck` and `pre-agent-steps` or in an offline
+  harness—ignore the draft PR immediately: do **not** read further PR content,
+  write a report file, call `upload_artifact`, call `add_comment`, call
+  `add_labels`, or call `set_issue_type`. Call `noop` once noting that draft
+  PRs are ignored, and stop.
+- If `kind` is `pull_request`, `is_draft` is `false`, and
+  `checks.cla_status === "failing"` ever appears in
+  `/tmp/gh-aw/agent/pr-signals.json` inside the live agent (for example, if the
+  CLA check failed after `deterministic_precheck` ran), stop before Gate 1: do
+  **not** evaluate Gates 1–8 or call `add_labels` (the agent cannot apply
+  `unsigned CLA` and must not apply `waiting for author` here). Post only the
+  short unsigned-CLA template comment from `.github/triage/pull-requests.md`,
+  and upload a brief digest noting that `cla_status` flipped to failing after
+  `deterministic_precheck` so `unsigned CLA` was not applied.
 
 This is a React Spectrum triage simulation in the lab repository:
 - `@internationalized/*` / `react-stately`: i18n utilities and state (active).
@@ -335,8 +373,8 @@ language conformance review is required.
 
 ## Report and publication
 
-Skip this section for ignored draft PRs (handled by the early `noop` exit
-above).
+Skip this section for ignored draft PRs (normally skipped in
+`deterministic_precheck`; fallback `noop` exit above).
 
 Write exactly one report to
 `.github/triage/tmp-digests/triage-item-NUMBER-YYYY-MM-DD.md`, substituting the

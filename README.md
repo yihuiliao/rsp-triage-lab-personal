@@ -3,10 +3,14 @@
 Manually triage one issue or PR in `yihuiliao/rsp-triage-lab-personal` as a
 React Spectrum simulation. Each run posts one findings comment on that same
 item and uploads the detailed report as an Actions artifact—except draft PRs,
-which are ignored via `noop` (no comment, no label, and no digest), and
+which are skipped deterministically in `deterministic_precheck` without
+starting the AI runner (no comment, no label changes, and no digest), and
 non-draft PRs with an unsigned CLA, which are handled deterministically without
 AI (`deterministic_precheck` applies `unsigned CLA`, posts a short template
-comment asking the author to sign the CLA, and skips the AI run).
+comment asking the author to sign the CLA, and skips the AI run). When a
+non-draft PR's CLA check is passing and `unsigned CLA` is still present,
+`deterministic_precheck` removes `unsigned CLA` deterministically before AI
+triage runs.
 For issues with a known classification, it also sets the native issue type to
 **Bug**, **Feature**, or **neither** (clears the existing type). Uncertain
 classifications preserve the current type. When an issue's readiness is
@@ -20,7 +24,8 @@ and general live labeling are not enabled.
 Issues follow [the issue triage policy](.github/triage/issues.md).
 PRs follow [the PR triage policy](.github/triage/pull-requests.md).
 The explicit `item_number` selects the target; no age, label, or
-team-author filters are applied, though draft PRs are ignored via `noop`.
+team-author filters are applied, though draft PRs are skipped deterministically
+without running the AI agent.
 Related items may be read as evidence only.
 
 Issue and PR reports and comments use short, plain English.
@@ -81,12 +86,17 @@ PR triage pairs deterministic pre-checks in
 [pr-signals.js](.github/triage/pr-signals.js) (invoked from
 `deterministic_precheck` and `pre-agent-steps`, and reusable in a separate
 GitHub Action) with policy-backed agent judgment in
-[pull-requests.md](.github/triage/pull-requests.md). Draft PRs are ignored
-immediately via `noop` (skipping extra signal fetches, comment publication,
-labeling, and digest upload). Non-draft PRs with a failing required CLA check
-(`cla_status === "failing"`) are short-circuited deterministically without AI
-in `deterministic_precheck` (applying `unsigned CLA`, posting a short template
-comment, and skipping the AI run). For other non-draft PRs, deterministic
+[pull-requests.md](.github/triage/pull-requests.md). Draft PRs are skipped
+deterministically in `deterministic_precheck` before the AI runner starts (no
+signal fetches, comment publication, label changes, or digest upload; an
+in-agent `noop` guard remains as a fallback). Non-draft PRs with a failing
+required CLA check (`cla_status === "failing"`) are short-circuited
+deterministically without AI in `deterministic_precheck` (applying `unsigned
+CLA` if absent, posting a short template comment on each manual dispatch, and
+skipping the AI run); when
+`cla_status === "passing"` and `unsigned CLA` is still present,
+`deterministic_precheck` removes `unsigned CLA` deterministically before AI
+triage continues. For other non-draft PRs, deterministic
 signals cover merge conflicts, failing, pending, and cancelled CI/CLA checks
 (treating unconfigured lab checks as `not_configured`), unaddressed
 `CHANGES_REQUESTED` reviews, accidental diff hygiene (file-mode flips and
@@ -140,9 +150,11 @@ Any additional bot-eligible labels still need a maintainer-approved allowlist.
 
 The existing Copilot inference credential (`COPILOT_GITHUB_TOKEN`) is still
 required. The agent uses read-only GitHub tools. A deterministic pre-check job
-(`deterministic_precheck`, no AI) holds `issues: write` only to apply the
-`unsigned CLA` label and post the short unsigned-CLA template comment on
-non-draft PRs whose CLA check is failing (skipping the AI run). Compiler-managed
+(`deterministic_precheck`, no AI) holds `issues: write` only to skip draft PRs
+before the AI runner starts, apply `unsigned CLA` and post the short
+unsigned-CLA template comment on non-draft PRs whose CLA check is failing
+(skipping the AI run), and remove a stale `unsigned CLA` label on non-draft PRs
+whose CLA check is passing. Compiler-managed
 publishing jobs receive issue/PR comment, allowlisted label (`waiting for
 author`), and issue-type update permissions for this lab only.
 The issue-type safe output allows only Bug, Feature, or clearing the type,
@@ -202,13 +214,14 @@ comment; the generated Actions footer may still link to the run. Existing
 comments are not edited or hidden.
 
 The workflow may comment only on the selected lab item, set or clear the
-native issue type only when that selected item is an issue, apply `unsigned CLA`
-deterministically (without AI) when a non-draft PR has a failing CLA check, and
+native issue type only when that selected item is an issue, add or remove
+`unsigned CLA` deterministically (without AI) on non-draft PRs based on the
+required CLA check status, and
 add only the allowlisted `waiting for author` label via safe outputs when issue
 readiness is **Needs author information** or an AI-triaged non-draft PR's
 outcome is **Needs author action**. It cannot
-comment on related items or React Spectrum issues, remove labels or apply other
-labels, assign users, close issues,
+comment on related items or React Spectrum issues, remove `waiting for author`
+or other labels, apply other labels, assign users, close issues,
 create issues or PRs, or approve/merge PRs. Automatic GitHub issue creation
 is disabled, including failure reports; inspect Actions logs for failures.
 The report states incomplete assessment and access limitations rather than

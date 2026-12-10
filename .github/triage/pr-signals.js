@@ -856,6 +856,63 @@ function resolveLinkedItemKinds(linkedItems, currentRepo) {
   return resolved;
 }
 
+function findMatchingLabelName(labels, targetName) {
+  const targetLower = String(targetName || "").toLowerCase();
+  for (const label of Array.isArray(labels) ? labels : []) {
+    const name = typeof label === "string" ? label : label && label.name;
+    if (name && name.toLowerCase() === targetLower) {
+      return name;
+    }
+  }
+  return null;
+}
+
+function planDeterministicPrPrecheck({ isDraft, claStatus, existingLabels }) {
+  if (isDraft) {
+    return {
+      skip_agent: true,
+      skip_reason: "draft",
+      unsigned_cla: false,
+      add_labels: [],
+      remove_labels: [],
+      post_comment: null
+    };
+  }
+
+  const existingClaLabel = findMatchingLabelName(existingLabels, UNSIGNED_CLA_LABEL);
+
+  if (claStatus === "failing") {
+    return {
+      skip_agent: true,
+      skip_reason: "unsigned_cla",
+      unsigned_cla: true,
+      add_labels: existingClaLabel ? [] : [UNSIGNED_CLA_LABEL],
+      remove_labels: [],
+      post_comment: UNSIGNED_CLA_COMMENT
+    };
+  }
+
+  if (claStatus === "passing" && existingClaLabel) {
+    return {
+      skip_agent: false,
+      skip_reason: "",
+      unsigned_cla: false,
+      add_labels: [],
+      remove_labels: [existingClaLabel],
+      post_comment: null
+    };
+  }
+
+  return {
+    skip_agent: false,
+    skip_reason: "",
+    unsigned_cla: false,
+    add_labels: [],
+    remove_labels: [],
+    post_comment: null
+  };
+}
+
 function checkPrClaStatus({ repo, prNumber }) {
   // Lightweight read-only CLA check for deterministic pre-triage (no diff/review/comment fetches).
   const pr = ghApiJson(`repos/${repo}/pulls/${prNumber}`);
@@ -1052,6 +1109,7 @@ module.exports = {
   summarizeReviewDecision,
   summarizeChecks,
   buildPrSignals,
+  planDeterministicPrPrecheck,
   checkPrClaStatus,
   collectPrSignals
 };

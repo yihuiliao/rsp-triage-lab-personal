@@ -14,6 +14,10 @@ const MAX_PATH_LEN = 120;
 const MAX_PACKAGE_LEN = 214;
 
 const AUTHORIZED_REVIEWER_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+const UNSIGNED_CLA_LABEL = "unsigned CLA";
+const UNSIGNED_CLA_COMMENT =
+  "**Needs author action** — unsigned CLA.\n\n" +
+  "**Action needed from author:** Please sign the Adobe CLA so the required CLA check passes before maintainer review.";
 const VALID_NPM_PKG_RE = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 
 const LOCKFILE_RE = /(^|\/)(yarn\.lock|package-lock\.json|pnpm-lock\.yaml)$/;
@@ -852,6 +856,53 @@ function resolveLinkedItemKinds(linkedItems, currentRepo) {
   return resolved;
 }
 
+function checkPrClaStatus({ repo, prNumber }) {
+  // Lightweight read-only CLA check for deterministic pre-triage (no diff/review/comment fetches).
+  const pr = ghApiJson(`repos/${repo}/pulls/${prNumber}`);
+  if (pr && pr.draft) {
+    return {
+      is_draft: true,
+      cla_status: "skipped_draft",
+      checks_error: null
+    };
+  }
+
+  let checkRuns = [];
+  let combinedStatus = null;
+  let checksTruncated = false;
+  let checksError = null;
+  const headSha = pr.head && pr.head.sha;
+  if (headSha) {
+    try {
+      const cr = ghApiJson(`repos/${repo}/commits/${headSha}/check-runs?per_page=100`);
+      checkRuns = Array.isArray(cr.check_runs) ? cr.check_runs : [];
+      combinedStatus = ghApiJson(`repos/${repo}/commits/${headSha}/status`);
+      const statusesCount =
+        combinedStatus && Array.isArray(combinedStatus.statuses) ? combinedStatus.statuses.length : 0;
+      checksTruncated =
+        (Number(cr.total_count || 0) > checkRuns.length) ||
+        checkRuns.length >= 100 ||
+        statusesCount >= 100;
+    } catch (err) {
+      checksError = err && err.message ? err.message.split("\n")[0] : "check API unavailable";
+    }
+  }
+
+  const checksSummary = summarizeChecks(
+    checkRuns,
+    combinedStatus,
+    checksError,
+    false,
+    checksTruncated
+  );
+
+  return {
+    is_draft: false,
+    cla_status: checksSummary.cla_status,
+    checks_error: checksError
+  };
+}
+
 function collectPrSignals({ repo, prNumber }) {
   // Fail closed if primary PR metadata (including draft status) cannot be read.
   const pr = ghApiJson(`repos/${repo}/pulls/${prNumber}`);
@@ -987,6 +1038,8 @@ module.exports = {
   LARGE_DIFF_LINES,
   LARGE_DIFF_FILES,
   AUTHORIZED_REVIEWER_ASSOCIATIONS,
+  UNSIGNED_CLA_LABEL,
+  UNSIGNED_CLA_COMMENT,
   sanitizeToken,
   sanitizeCheckName,
   classifyPackage,
@@ -999,5 +1052,6 @@ module.exports = {
   summarizeReviewDecision,
   summarizeChecks,
   buildPrSignals,
+  checkPrClaStatus,
   collectPrSignals
 };

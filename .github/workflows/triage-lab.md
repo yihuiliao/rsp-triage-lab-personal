@@ -8,6 +8,8 @@ on:
         required: true
         type: string
 
+if: needs.deterministic_precheck.outputs.skip_agent != 'true'
+
 concurrency:
   job-discriminator: ${{ github.run_id }}
 
@@ -18,6 +20,94 @@ permissions:
   checks: read
   statuses: read
   copilot-requests: none
+
+jobs:
+  deterministic_precheck:
+    needs: activation
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      checks: read
+      statuses: read
+    outputs:
+      skip_agent: ${{ steps.cla_check.outputs.skip_agent }}
+      unsigned_cla: ${{ steps.cla_check.outputs.unsigned_cla }}
+    steps:
+      - name: Checkout triage scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/triage
+          sparse-checkout-cone-mode: true
+          fetch-depth: 1
+      - name: Check deterministic CLA gate
+        id: cla_check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ITEM_NUMBER: ${{ inputs.item_number }}
+        run: |
+          node <<'EOF'
+          const fs = require("node:fs");
+          const { execFileSync } = require("node:child_process");
+          const {
+            UNSIGNED_CLA_LABEL,
+            UNSIGNED_CLA_COMMENT,
+            checkPrClaStatus
+          } = require(`${process.env.GITHUB_WORKSPACE}/.github/triage/pr-signals.js`);
+
+          const repo = "yihuiliao/rsp-triage-lab-personal";
+          if (process.env.GITHUB_REPOSITORY !== repo) {
+            throw new Error(`This workflow may publish only in ${repo}`);
+          }
+          const input = process.env.ITEM_NUMBER;
+          if (!/^[1-9][0-9]*$/.test(input || "") || !Number.isSafeInteger(Number(input))) {
+            throw new Error("item_number must be a positive integer; no other target will be analyzed");
+          }
+          const issue = JSON.parse(execFileSync("gh", [
+            "api", "--method", "GET", `repos/${repo}/issues/${input}`
+          ], { encoding: "utf8" }));
+          if (issue.number !== Number(input)) {
+            throw new Error("The selected item could not be verified; no other target will be analyzed");
+          }
+
+          let skipAgent = false;
+          let unsignedCla = false;
+          if (issue.pull_request) {
+            const cla = checkPrClaStatus({ repo, prNumber: issue.number });
+            if (!cla.is_draft && cla.cla_status === "failing") {
+              unsignedCla = true;
+              skipAgent = true;
+              const existingLabels = new Set(
+                (Array.isArray(issue.labels) ? issue.labels : [])
+                  .map((label) => (typeof label === "string" ? label : label && label.name))
+                  .filter(Boolean)
+                  .map((name) => name.toLowerCase())
+              );
+              if (!existingLabels.has(UNSIGNED_CLA_LABEL.toLowerCase())) {
+                execFileSync("gh", [
+                  "api", "--method", "POST", `repos/${repo}/issues/${issue.number}/labels`, "--input", "-"
+                ], {
+                  input: JSON.stringify({ labels: [UNSIGNED_CLA_LABEL] }),
+                  encoding: "utf8"
+                });
+              }
+              execFileSync("gh", [
+                "api", "--method", "POST", `repos/${repo}/issues/${issue.number}/comments`, "--input", "-"
+              ], {
+                input: JSON.stringify({ body: UNSIGNED_CLA_COMMENT }),
+                encoding: "utf8"
+              });
+            }
+          }
+
+          fs.appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `skip_agent=${skipAgent}\nunsigned_cla=${unsignedCla}\n`
+          );
+          EOF
 
 engine:
   id: copilot
@@ -153,6 +243,11 @@ read further PR content, write a report file, call `upload_artifact`, call
 `add_comment`, call `add_labels`, or call `set_issue_type`. Call `noop` once
 noting that draft PRs are ignored, and stop.
 
+Non-draft PRs with an unsigned CLA (`cla_status === "failing"`) are handled
+deterministically in `deterministic_precheck` before the agent runs (applying
+`unsigned CLA`, posting a short template comment, and skipping the AI run). The
+agent itself never applies `unsigned CLA`.
+
 This is a React Spectrum triage simulation in the lab repository:
 - `@internationalized/*` / `react-stately`: i18n utilities and state (active).
 - `react-aria`: behavior and accessibility hooks (active).
@@ -189,7 +284,7 @@ ratings. Policy-backed disposition recommendations use only evidence already rea
 Never remove labels, apply non-allowlisted labels, assign users, close items,
 create issues/PRs, edit older comments, submit reviews, resolve threads, or push.
 Do not perform label discovery.
-The only GitHub mutations are the safe outputs described below.
+The agent's only GitHub mutations are the safe outputs described below.
 
 ## Investigation budget
 
@@ -214,23 +309,27 @@ pinned `get_file_contents` reads. Do not retry failed reads or searches.
 - PRs: resolve upstream `main`; read only relevant source, tests, documentation,
   or issue templates needed for the question.
 
-Cite repository, path, SHA, and relevant lines for source-backed claims, and
-record lookup coverage in Run notes. Pin any lab source/docs reads separately
-to this repository's `main` SHA. Report failed or incomplete reads rather than
-substituting model knowledge. Omitted routine investigation is not a readiness
-blocker. Attribute reported results; never claim source, fixes, or tests were
-verified beyond the actual reads.
+Cite repository, path, SHA, and relevant lines for source-backed claims in the
+report (digest), and record lookup coverage in Run notes; keep comments in plain
+English without raw signal field names, full 40-character SHAs, or verbose line
+citations. Pin any lab source/docs reads separately to this repository's `main`
+SHA. Report failed or incomplete reads rather than substituting model knowledge.
+Omitted routine investigation is not a readiness blocker. Attribute reported
+results; never claim source, fixes, or tests were verified beyond the actual
+reads.
 
 For both issues and PRs, keep the report within 350 words and aim for roughly
-100-150 words in the comment, allowing slightly more when needed for clarity or
-material caveats. Do not pad outputs to reach these limits.
+80-140 words in the comment (allowing slightly more only when needed for
+clarity or material caveats). Do not pad outputs to reach these limits.
 
 ## Output language
 
 For both item types, write the report and comment in short, plain English.
-Use direct sentences and familiar words. Avoid jargon and repeated findings.
-Preserve exact technical identifiers, paths, URLs, commit SHAs, label names,
-and marked evidence quotations. Keep quotations short.
+Use short, direct sentences and familiar words. Avoid jargon, raw internal
+signal tokens, and repeated findings.
+Preserve exact technical identifiers, symbol/file names, URLs, label names, and
+marked evidence quotations (keeping full commit SHAs and full paths in the
+report unless needed to disambiguate in the comment). Keep quotations short.
 No formal writing standard, dictionary check, sentence-length audit, or separate
 language conformance review is required.
 
@@ -278,14 +377,15 @@ Otherwise, stop gathering evidence once the policy supports a handoff. Request:
    `issue_type: "Bug"`, `"Feature"`, or `""` for known neither. Skip this request
    for uncertainty, preserving the current type. Never assign Task, create types,
    or update types on PRs or related items.
-4. For issues whose readiness is **Needs author information** OR non-draft PRs
-   whose outcome is **Needs author action**, request `add_labels` once with
-   `item_number` equal to `item_number`, `repo` from the metadata, and
-   `labels: ["waiting for author"]` (skip if that label is already present on
-   the item). Never apply it on ignored draft PRs, **Ready for maintainer
-   review**, **Ready for review**, **Needs policy/design decision**, **Needs
-   specialist review**, **Assessment incomplete**, or related items, and never
-   apply any other label.
+4. For issues whose readiness is **Needs author information** OR AI-triaged
+   non-draft PRs whose outcome is **Needs author action**, request `add_labels`
+   once with `item_number` equal to `item_number`, `repo` from the metadata,
+   and `labels: ["waiting for author"]` (skip if that label is already present
+   on the item). Never apply it on ignored draft PRs, unsigned-CLA PRs (handled
+   deterministically before the agent runs), **Ready for maintainer review**,
+   **Ready for review**, **Needs policy/design decision**, **Needs specialist
+   review**, **Assessment incomplete**, or related items, and never apply any
+   other label.
 
 Do not claim safe-output success before execution. Trusted post-steps may
 preserve a separate unreviewed draft artifact; it does not prove publication or

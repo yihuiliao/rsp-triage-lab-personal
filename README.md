@@ -3,14 +3,17 @@
 Manually triage one issue or PR in `yihuiliao/rsp-triage-lab-personal` as a
 React Spectrum simulation. Each run posts one findings comment on that same
 item and uploads the detailed report as an Actions artifact—except draft PRs,
-which are ignored via `noop` (no comment, no label, and no digest).
+which are ignored via `noop` (no comment, no label, and no digest), and
+non-draft PRs with an unsigned CLA, which are handled deterministically without
+AI (`deterministic_precheck` applies `unsigned CLA`, posts a short template
+comment asking the author to sign the CLA, and skips the AI run).
 For issues with a known classification, it also sets the native issue type to
 **Bug**, **Feature**, or **neither** (clears the existing type). Uncertain
 classifications preserve the current type. When an issue's readiness is
-**Needs author information** or a non-draft PR's outcome is **Needs author
-action**, it also applies the allowlisted `waiting for author` label (skipping
-if already present). Scheduling, backlog scans, persistent memory, and general
-live labeling are not enabled.
+**Needs author information** or an AI-triaged non-draft PR's outcome is **Needs
+author action**, it also applies the allowlisted `waiting for author` label
+(skipping if already present). Scheduling, backlog scans, persistent memory,
+and general live labeling are not enabled.
 
 ## Policy
 
@@ -75,31 +78,39 @@ the first and last pages when a total is already known, and identifying omitted
 coverage. Issues do not trigger label discovery.
 
 PR triage pairs deterministic pre-checks in
-[pr-signals.js](.github/triage/pr-signals.js) (invoked from `pre-agent-steps`
-and reusable in a separate GitHub Action) with policy-backed agent judgment in
+[pr-signals.js](.github/triage/pr-signals.js) (invoked from
+`deterministic_precheck` and `pre-agent-steps`, and reusable in a separate
+GitHub Action) with policy-backed agent judgment in
 [pull-requests.md](.github/triage/pull-requests.md). Draft PRs are ignored
 immediately via `noop` (skipping extra signal fetches, comment publication,
-labeling, and digest upload). For non-draft PRs, deterministic signals cover
-merge conflicts, failing, pending, and cancelled CI/CLA checks (treating
-unconfigured lab checks as `not_configured`), unaddressed `CHANGES_REQUESTED`
-reviews, accidental diff hygiene (file-mode flips and lockfile edits without
-manifest changes when files are not truncated), diff size, touched npm packages
-and non-package `touched_areas` (`perf`, `s2-docs`, `scripts`, `rfcs`,
-`.github`), test/story/design/core path flags (covering both legacy
-`@react-aria`/`@react-stately` and consolidated `react-aria`/`react-stately`
-paths including `collections`), advisory package `src/` API candidates, and
-parsed eligible linked references with issue-vs-PR kind resolution. The agent
-evaluates non-draft PRs in strict precedence order—**clear policy non-goals** →
-**deterministic blockers** (with at most one attributed Gate 4 caveat sentence
-on CLA/CI bounces) → **unlinked PR readiness (issue-aligned
-problem/use-case/reproduction bar)** → **unagreed policy/API/design/semantic
-trade-offs** (checking directly linked issues or prior PRs in the lab repo or
-`adobe/react-spectrum` for prior agreement, without treating maintainer silence
-alone as disagreement) → **non-deterministic readiness blockers** → **incomplete
-assessment** → **specialist escalation** → **ready for review**—and outputs
-**Ready for review**, **Needs author action** (applying `waiting for author`),
-**Needs policy/design decision**, **Needs specialist review**, or **Assessment
-incomplete**. Non-blocking flags (missing manual browser/OS/AT matrix, pending
+labeling, and digest upload). Non-draft PRs with a failing required CLA check
+(`cla_status === "failing"`) are short-circuited deterministically without AI
+in `deterministic_precheck` (applying `unsigned CLA`, posting a short template
+comment, and skipping the AI run). For other non-draft PRs, deterministic
+signals cover merge conflicts, failing, pending, and cancelled CI/CLA checks
+(treating unconfigured lab checks as `not_configured`), unaddressed
+`CHANGES_REQUESTED` reviews, accidental diff hygiene (file-mode flips and
+lockfile edits without manifest changes when files are not truncated), diff
+size, touched npm packages and non-package `touched_areas` (`perf`, `s2-docs`,
+`scripts`, `rfcs`, `.github`), test/story/design/core path flags (covering both
+legacy `@react-aria`/`@react-stately` and consolidated
+`react-aria`/`react-stately` paths including `collections`), advisory package
+`src/` API candidates, and parsed eligible linked references with issue-vs-PR
+kind resolution. The agent evaluates remaining non-draft PRs in strict
+precedence order—**clear policy non-goals** → **deterministic blockers** (with
+at most one attributed Gate 4 heads-up sentence on any Gate 2 bounce) →
+**unlinked PR readiness (issue-aligned problem/use-case/reproduction bar)** →
+**unagreed policy/API/design/semantic trade-offs** (checking directly linked
+issues or prior PRs in the lab repo or `adobe/react-spectrum` for prior
+agreement, without treating maintainer silence alone as disagreement) →
+**non-deterministic readiness blockers** (including author-reported unverified
+tests) → **incomplete assessment** → **specialist escalation** → **ready for
+review**—and outputs **Ready for review**, **Needs author action** (leading
+directly with `**Action needed from author:**` and applying `waiting for
+author`), **Needs policy/design decision**, **Needs specialist review**, or
+**Assessment incomplete**. Comments omit routine passing-CI mentions, raw
+signal tokens, and full 40-character SHAs (keeping full citations in the
+digest). Non-blocking flags (missing manual browser/OS/AT matrix, pending
 CI/CLA checks, missing visual proof/story, coherent large PR, suspected
 root-cause mismatch) are surfaced for reviewers without bouncing the PR.
 
@@ -128,14 +139,17 @@ Any additional bot-eligible labels still need a maintainer-approved allowlist.
 ## Run
 
 The existing Copilot inference credential (`COPILOT_GITHUB_TOKEN`) is still
-required. The agent uses read-only GitHub tools. Compiler-managed publishing
-jobs receive issue/PR comment, allowlisted label (`waiting for author`), and
-issue-type update permissions for this lab only.
+required. The agent uses read-only GitHub tools. A deterministic pre-check job
+(`deterministic_precheck`, no AI) holds `issues: write` only to apply the
+`unsigned CLA` label and post the short unsigned-CLA template comment on
+non-draft PRs whose CLA check is failing (skipping the AI run). Compiler-managed
+publishing jobs receive issue/PR comment, allowlisted label (`waiting for
+author`), and issue-type update permissions for this lab only.
 The issue-type safe output allows only Bug, Feature, or clearing the type,
 with at most one update on the selected item. The label safe output allows only
 `waiting for author` (at most one addition on the selected issue when readiness
-is **Needs author information**, or on the selected non-draft PR when the
-outcome is **Needs author action**). Bug and Feature must already
+is **Needs author information**, or on the selected AI-triaged non-draft PR when
+the outcome is **Needs author action**). Bug and Feature must already
 be enabled in the repository's available issue types. Organization
 Actions policy must permit those permissions. No upstream write credential
 is required. React Spectrum is public, so the default GitHub tools can read
@@ -152,9 +166,10 @@ Optional issue lookups permit at most three upstream GitHub calls: SHA lookup,
 at most one code search, and at most one source or documentation file read.
 Optional PR code lookups also permit at most three upstream calls, including
 the SHA lookup and at most one code search. Both issue and PR reports are
-limited to 350 words, and comments aim for roughly 100-150 words (allowing
-slightly more for clarity or material caveats) using a compact, self-contained
-handoff pattern without routine bookkeeping or digest/Actions links.
+limited to 350 words, and comments aim for roughly 80-140 words (allowing
+slightly more only for clarity or material caveats) using a compact,
+self-contained handoff pattern without routine bookkeeping, passing-CI filler,
+or digest/Actions links.
 The agent must stop sooner when it has enough evidence and finalize at the
 first 80% budget warning. Missing evidence must remain explicit; these
 instructions do not establish completeness or deterministically enforce
@@ -187,9 +202,11 @@ comment; the generated Actions footer may still link to the run. Existing
 comments are not edited or hidden.
 
 The workflow may comment only on the selected lab item, set or clear the
-native issue type only when that selected item is an issue, and add only the
-allowlisted `waiting for author` label when issue readiness is **Needs author
-information** or a non-draft PR's outcome is **Needs author action**. It cannot
+native issue type only when that selected item is an issue, apply `unsigned CLA`
+deterministically (without AI) when a non-draft PR has a failing CLA check, and
+add only the allowlisted `waiting for author` label via safe outputs when issue
+readiness is **Needs author information** or an AI-triaged non-draft PR's
+outcome is **Needs author action**. It cannot
 comment on related items or React Spectrum issues, remove labels or apply other
 labels, assign users, close issues,
 create issues or PRs, or approve/merge PRs. Automatic GitHub issue creation

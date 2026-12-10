@@ -106,10 +106,8 @@ readiness. Readiness requirements depend on the request:
 Use a bounded upstream lookup (even after readiness is met) only to confirm a
 blocking factual question that changes the recommendation—such as which package
 or layer an ambiguously named component belongs to, or whether a referenced
-component's official documentation specifies a reported missing interaction or
-input modality when that distinction changes the disposition (broken documented
-behavior vs. an explicit intentional design boundary; silence in documentation
-does not prove working as intended and leaves the scope question unresolved)—
+component's official documentation establishes or explicitly excludes a
+reported missing interaction or input modality under the evidence gate below—
 never to investigate root cause, fix viability, or implementation risk.
 Otherwise report the gap and stop. Do not gather evidence just to enrich output.
 
@@ -143,6 +141,52 @@ scheduling. Do not estimate effort or assign severity/complexity ratings.
     platform changes not yet shipped on stable releases are in scope for
     forward-looking team consideration rather than rejected as unsupported
     environments.
+
+### Missing-interaction and input-modality evidence gate
+
+Apply this gate **only** when a report describes a missing or unimplemented
+interaction or input modality (for example, a gesture, pointer/mouse mode, or
+keyboard interaction that appears unsupported or does nothing). Do **not**
+require documentation proof for ordinary bugs where established functionality
+fails.
+
+Before evaluating priority (steps 5–6)—while preserving steps 1–4 precedence
+(security reports, independent non-goals, already resolved/duplicate, and
+incomplete readiness)—distinguish three things:
+- **Observed behavior:** what the reporter says happens.
+- **Expected behavior:** what the reporter expects or requests.
+- **Support evidence:** what read evidence (issue, discussion, or an optional
+  bounded official docs lookup) establishes about whether this specific
+  interaction or input modality is supported or in scope:
+  - **`established`:** official docs, maintainer confirmation, or
+    working-versus-failing regression evidence for the same scenario establishes
+    that this specific interaction or modality is supported. Assess as reported
+    broken existing behavior (**Bug**) and evaluate priority normally under
+    steps 5–6.
+  - **`confirmed unimplemented (in scope)`:** read evidence (such as a
+    maintainer comment in read discussion) confirms the interaction or modality
+    is not implemented and is in scope as an enhancement. Classify as
+    **Feature** and evaluate normally under steps 5–7 (for example,
+    **Contribution-dependent** for a lower-priority enhancement with no
+    unresolved public API decision, or **Maintainer decision needed** if new
+    public API surface still requires approval).
+  - **`explicitly excluded`:** official docs or a maintainer statement in read
+    discussion explicitly establishes an intentional design boundary or
+    non-goal for that interaction or modality. Route to step 2 (**Not planned
+    (non-goal)**) and classify under Section 4 (typically **Feature** when
+    requesting to add the unimplemented capability, or **Neither** for a pure
+    usage question).
+  - **`unresolved`:** read evidence does not establish support, in-scope
+    enhancement status, or intentional exclusion—including when a docs lookup
+    is omitted, unavailable, or silent, or when read evidence notes the
+    interaction is unimplemented without settling whether it should be
+    supported. **A supported OS/browser/device, a visible UI affordance (such
+    as a drag handle), an official docs reproduction, or filing under a bug
+    template does not by itself establish support for a specific gesture or
+    input modality.** Route to step 7 (**Maintainer decision needed**).
+    Classify as **Uncertain** (skip `set_issue_type`) unless read evidence
+    confirms the interaction was never implemented, in which case classify as
+    **Feature**.
 
 ### Disposition options
 
@@ -233,25 +277,28 @@ because a human must approve the decision.
      intended behavior—never a diagnostic or control toggle that disables core
      component behavior. Do not punt to **Maintainer decision needed** merely
      because a workaround or upstream cause has not been ruled out.
-   Never recommend **Team investment candidate** if your next action still asks
+   Never recommend **Team investment candidate** if support evidence is
+   `unresolved` under the evidence gate or if your next action still asks
    whether the environment, input path, or interaction is in scope.
 6. **Contribution-dependent:** Default here for valid, reasonable, and
-   maintainable issues whose requested behavior is clearly in scope but does
-   not meet the high-impact/high-priority bar for core team time—for example,
-   ordinary lower-priority bugs, no internal/design driver, a valid
-   documentation fix, a bug or enhancement where a practical userland
-   workaround exists, niche parity/ergonomics, parity fixes whose affected
-   cases are shown to have limited practical impact and lower priority for team
-   time, SemVer-gated cleanup, a Spectrum V3 bug fix, or a confirmed-in-scope
-   niche input edge case where normal device usage works and a small, safe fix
-   may still be acceptable. Do not route requests to expose private internals
-   or add new public API surface here, and never recommend
-   **Contribution-dependent** if your next action still asks whether a
-   behavior, interaction, or input modality should be supported at all—send
-   those to step 7 (**Maintainer decision needed**). For in-scope issues here
-   whose implementation approach still needs accessibility, Spectrum Design, or
-   shared-core agreement before coding, note that in the next action rather
-   than assuming a PR is ready to open.
+   maintainable issues whose requested behavior is clearly in scope (including
+   `established` broken interactions and `confirmed unimplemented (in scope)`
+   enhancements without unresolved API/design boundaries) but does not meet the
+   high-impact/high-priority bar for core team time—for example, ordinary
+   lower-priority bugs, no internal/design driver, a valid documentation fix, a
+   bug or enhancement where a practical userland workaround exists, niche
+   parity/ergonomics, parity fixes whose affected cases are shown to have
+   limited practical impact and lower priority for team time, SemVer-gated
+   cleanup, a Spectrum V3 bug fix, or a confirmed-in-scope niche input edge
+   case where normal device usage works and a small, safe fix may still be
+   acceptable. Do not route requests to expose private internals or add new
+   public API surface here, and never recommend **Contribution-dependent** if
+   support evidence is `unresolved` under the evidence gate or if your next
+   action still asks whether a behavior, interaction, or input modality should
+   be supported at all—send those to step 7 (**Maintainer decision needed**).
+   For in-scope issues here whose implementation approach still needs
+   accessibility, Spectrum Design, or shared-core agreement before coding, note
+   that in the next action rather than assuming a PR is ready to open.
 7. **Maintainer decision needed (API decision or ambiguity):** Use when the
    reporter asks to **expose private internals or add new public API surface**
    with a concrete use case (and steps 1–5 did not apply), or when evidence or
@@ -259,12 +306,9 @@ because a human must approve the decision.
    environment or input-path support is borderline or unconfirmed (including
    browser devtools or UA-spoofing emulation where real devices work, unless
    confirmed in scope; unconfirmed support takes precedence over step 6),
-   real-world reachability of a synthetic repro is unclear, a report describes
-   an **unsupported interaction or input modality** (for example, stating a
-   gesture or pointer mode does not appear to be supported at all, rather than
-   a documented or established feature failing) and read evidence leaves
-   **Not planned (working as intended / non-goal)** vs. an in-scope bug or
-   enhancement unclear, or conflicting signals (for example, an
+   real-world reachability of a synthetic repro is unclear, support evidence
+   for a reported missing interaction or input modality is **`unresolved`**
+   under the evidence gate above, or conflicting signals (for example, an
    upstream OS quirk with unclear workaround safety) leave **Not planned** vs.
    **Contribution-dependent** unclear.
 
@@ -337,9 +381,11 @@ Write a short, self-contained maintainer handoff in plain English:
   issue/PR references as attributed claims rather than verified facts. Preserve
   evidence limits in wording: attribute proposed causes and fixes to the
   reporter, write "no practical workaround is evident in the report" rather
-  than stating there is no workaround, and do not call an unconfirmed missing
-  interaction or capability a "valid bug" when whether it is broken or working
-  as intended is unresolved.
+  than stating there is no workaround, and when support evidence is
+  `unresolved`, do not call the missing interaction or input modality a
+  "broken existing interaction", "valid bug", or "supported input path" (a
+  supported device or browser does not establish support for a specific
+  gesture).
 - Include an `Unresolved decision:` line only when readiness is not **Needs
   author information** and the issue or read discussion itself leaves a
   decision-changing question open; when readiness is **Needs author
@@ -377,13 +423,19 @@ Write a short, self-contained maintainer handoff in plain English:
 
 Before finalizing the comment, check: does this handoff explain the
 recommendation and identify the decision that moves the issue forward, rather
-than simply summarize the report? Also check consistency: when readiness is not
-**Needs author information**, if `Unresolved decision:` or `Next action:` asks
-a maintainer whether a behavior, interaction, or input path should be supported
-at all, make sure the suggested disposition is **Maintainer decision needed**
-(not **Team investment candidate** or **Contribution-dependent**); state that
-open question in `Unresolved decision:` and keep `Next action:` distinct (or
-omit `Next action:` if it would only repeat that question).
+than simply summarize the report? Also check consistency:
+- When readiness is not **Needs author information** and no independent
+  non-goal (step 2) already applies, if support evidence is `unresolved` or if
+  `Unresolved decision:` or `Next action:` asks a maintainer whether a
+  behavior, interaction, or input path should be supported at all, make sure
+  the suggested disposition is **Maintainer decision needed** (not **Team
+  investment candidate** or **Contribution-dependent**), the comment does not
+  claim broken existing behavior or a supported interaction, and classification
+  stays **Uncertain** (skip `set_issue_type`) unless read evidence confirms the
+  capability was never implemented (in which case **Feature**).
+- State the open scope question in `Unresolved decision:` and keep
+  `Next action:` distinct (or omit `Next action:` if it would only repeat that
+  question).
 
 Do not repeat issue-type or label metadata, announce label actions/proposals or
 inactivity, narrate policy instructions, or append routine access/verification
@@ -408,7 +460,11 @@ Use the workflow's report path and word limit, with these sections:
   state none explicitly. State any coverage or access gaps and whether they
   forced **Assessment incomplete** or left the recommendation unchanged.
 - **Evidence / blocking gaps:** minimal issue/comment citations, attributed claims,
-  and the one blocking gap if present. Omit empty categories.
+  and the one blocking gap if present. For missing-interaction or
+  input-modality reports only, include compact **Observed behavior**,
+  **Expected behavior**, and **Support evidence** (`established`, `confirmed
+  unimplemented (in scope)`, `explicitly excluded`, or `unresolved`, with the
+  supporting citation or exact gap). Omit empty categories.
 - **Run notes:** selected issue link, discussion pages read and omitted coverage,
   upstream access and repro inspection status. For a lookup, include the question,
   source SHA, inspected coverage, and any difference from the reported ref.

@@ -7,6 +7,9 @@ const LARGE_DIFF_LINES = 400;
 const LARGE_DIFF_FILES = 10;
 const MAX_FILE_PAGES = 3;
 const FILES_PER_PAGE = 100;
+const MAX_CHECK_PAGES = 3;
+const MAX_REVIEW_PAGES = 5;
+const MAX_COMMENT_PAGES = 3;
 const MAX_TOUCHED_PACKAGES = 25;
 const MAX_REPORTED_ITEMS = 10;
 const MAX_IDENTIFIER_LEN = 80;
@@ -14,6 +17,20 @@ const MAX_PATH_LEN = 120;
 const MAX_PACKAGE_LEN = 214;
 
 const AUTHORIZED_REVIEWER_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+const TRUSTED_CLA_APP_SLUGS = new Set([
+  "adobe-cla-bot",
+  "cla-assistant",
+  "dco",
+  "linux-foundation-easycla"
+]);
+const TRUSTED_CLA_APP_IDS = new Set([22537]);
+const TRUSTED_CLA_STATUS_CREATORS = new Set([
+  "adobe-cla-bot[bot]",
+  "cla-assistant",
+  "claassistant",
+  "dco[bot]",
+  "easycla[bot]"
+]);
 const UNSIGNED_CLA_LABEL = "unsigned CLA";
 const UNSIGNED_CLA_COMMENT =
   "**Needs author action** — unsigned CLA.\n\n" +
@@ -26,7 +43,9 @@ const EXECUTABLE_PATH_RE = /(^|\/)(bin|scripts)\/|\.sh$/i;
 const TEST_FILE_RE = /(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/i;
 const STORY_OR_VISUAL_RE = /(^|\/)(stories|__snapshots__)\/|\.stories\.[jt]sx?$|\.chromatic\./i;
 const DOC_OR_CONFIG_RE = /(^|\/)(docs|examples|starters|\.github)\/|\.(md|mdx|json|ya?ml|lock|txt|svg|png|jpe?g|gif|webp)$/i;
-const PUBLIC_API_RE = /(^|\/)index\.[jt]sx?$|\.d\.ts$|^packages\/@react-types\/|^rfcs\//i;
+const PUBLIC_API_INDEX_RE = /(^|\/)index\.[cm]?[jt]sx?$/i;
+const PUBLIC_API_TYPES_RE = /\.d\.ts$|^packages\/@react-types\/.*\.(?:[cm]?[jt]sx?|d\.ts)$/i;
+const RFC_PATH_RE = /^rfcs\//i;
 const DESIGN_SURFACE_RE = /^packages\/@react-spectrum\/|^packages\/@adobe\/react-spectrum\/|\.s2\.css$|\/(tokens|themes?|styles?)\//i;
 const UI_PATH_RE = /^packages\/(@react-spectrum|@adobe\/react-spectrum|react-aria-components)\//i;
 const CORE_PATH_RE = new RegExp(
@@ -44,8 +63,13 @@ const PACKAGE_SRC_RE = /^packages\/(?!dev\/)(?:@[^/]+\/[^/]+|[^/]+)\/src\//i;
 const PACKAGE_RUNTIME_RE = /^packages\/(?!dev\/)/i;
 const TOOLING_AREA_SET = new Set(["perf", "scripts", ".github"]);
 const CLA_CHECK_RE = /\b(cla|dco|license\/cla|adobe-cla)\b/i;
-const EXPORT_DECL_RE = /^[+-]\s*export\s+(?:default\s+)?(?:declare\s+)?(?:interface|type|function|const|class|enum)\b/;
+const EXPORT_DECL_RE =
+  /^[+-]\s*export\s+(?:default\b|(?:declare\s+)?(?:async\s+function|abstract\s+class|interface|type|function|const|let|var|class|enum)\b|(?:type\s+)?\{|\*)/;
 const EXPORT_INTERFACE_HEADER_RE = /\bexport\s+(?:declare\s+)?(?:interface|type)\s+[A-Za-z0-9_$]+/;
+const EXPORT_MULTILINE_TYPE_OPEN_RE =
+  /\bexport\s+(?:declare\s+)?(?:interface|type)\s+[A-Za-z0-9_$]+[^}]*\{[^}]*$/;
+const TOP_LEVEL_DECL_RE =
+  /^[ +-](?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+function|abstract\s+class|interface|type|function|const|let|var|class|enum)\b/;
 const INTERFACE_MEMBER_CHANGE_RE = /^[+-]\s*(?:readonly\s+)?[A-Za-z0-9_$'"]+\??\s*[:(]/;
 const MAX_LINKED_KIND_LOOKUPS = 2;
 
@@ -122,52 +146,122 @@ function isV3MaintenancePackage(pkg) {
   return false;
 }
 
-function parseLinkedItems(body, defaultRepo) {
-  if (!body || typeof body !== "string") return [];
-  const seen = new Map();
-  const closingPrefix = "(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s*:?\\s*";
+function stripHtmlCommentsAndCode(text) {
+  if (!text || typeof text !== "string") return "";
+  // Linear-time stripping of HTML comments, fenced code blocks, and inline code spans.
+  let out = text.replace(/<!--[\s\S]*?-->/g, " ");
+  out = out.replace(/```[\s\S]*?```/g, " ");
+  out = out.replace(/~~~[\s\S]*?~~~/g, " ");
+  out = out.replace(/`[^`\n]+`/g, " ");
+  return out;
+}
 
-  const addRef = (repo, number, isClosing, kindHint) => {
+function parseDiffGitPath(line) {
+  if (typeof line !== "string" || !line.startsWith("diff --git ")) return null;
+  const rest = line.slice("diff --git ".length);
+  const readToken = (start) => {
+    if (start >= rest.length) return null;
+    if (rest[start] === '"') {
+      let value = "";
+      let i = start + 1;
+      while (i < rest.length) {
+        if (rest[i] === "\\" && i + 1 < rest.length) {
+          const next = rest[i + 1];
+          if (next === '"' || next === "\\") {
+            value += next;
+            i += 2;
+          } else if (next === "t") {
+            value += "\t";
+            i += 2;
+          } else if (next === "n") {
+            value += "\n";
+            i += 2;
+          } else {
+            value += next;
+            i += 2;
+          }
+          continue;
+        }
+        if (rest[i] === '"') {
+          return { value, nextIndex: i + 1 };
+        }
+        value += rest[i];
+        i += 1;
+      }
+      return null;
+    }
+    const spaceIdx = rest.indexOf(" ", start);
+    if (spaceIdx === -1) return { value: rest.slice(start), nextIndex: rest.length };
+    return { value: rest.slice(start, spaceIdx), nextIndex: spaceIdx };
+  };
+
+  const first = readToken(0);
+  if (!first) return null;
+  let idx = first.nextIndex;
+  while (idx < rest.length && rest[idx] === " ") idx += 1;
+  const second = readToken(idx);
+  if (!second || !second.value.startsWith("b/")) return null;
+  return second.value.slice(2);
+}
+
+function parseLinkedItems(body, defaultRepo, selfPrNumber = null) {
+  if (!body || typeof body !== "string") return [];
+  const cleaned = stripHtmlCommentsAndCode(body);
+  const seen = new Map();
+  // Non-backtracking separator avoids quadratic ReDoS on long whitespace runs.
+  const closingPrefix = "\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:\\s*:\\s*|\\s+)";
+  const defaultRepoLower = String(defaultRepo || "").toLowerCase();
+  const selfNum = Number.isSafeInteger(Number(selfPrNumber)) ? Number(selfPrNumber) : null;
+
+  const addRef = (rawRepo, number, isClosing, kindHint) => {
     const num = Number(number);
-    if (!Number.isSafeInteger(num) || num <= 0) return;
+    if (!Number.isSafeInteger(num) || num <= 0 || String(number).length > 9) return;
+    const repo = sanitizeToken(rawRepo, MAX_IDENTIFIER_LEN);
+    if (!repo || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) return;
+    if (selfNum !== null && num === selfNum && repo.toLowerCase() === defaultRepoLower) return;
     const key = `${repo.toLowerCase()}#${num}`;
     const existing = seen.get(key);
     if (existing) {
-      existing.is_closing = existing.is_closing || isClosing;
-      if (existing.kind_hint === "unknown" && kindHint && kindHint !== "unknown") {
-        existing.kind_hint = kindHint;
+      existing.is_closing = existing.is_closing || Boolean(isClosing);
+      if (existing.kind_hint === "unknown" && kindHint === "pull_request") {
+        existing.kind_hint = "pull_request";
       }
     } else {
       seen.set(key, {
         repo,
         number: num,
         is_closing: Boolean(isClosing),
-        kind_hint: kindHint || "unknown"
+        // Never trust an untrusted "/issues/" URL segment as a confirmed issue without API lookup;
+        // only "/pull/" URLs are marked as pull_request (non-issue) upfront.
+        kind_hint: kindHint === "pull_request" ? "pull_request" : "unknown"
       });
     }
   };
 
   // Full GitHub issue/PR URLs
   const urlRe = new RegExp(
-    `(${closingPrefix})?https://github\\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(issues|pull)/(\\d+)`,
+    `(${closingPrefix})?https://github\\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(issues|pull)/([1-9]\\d{0,8})(?!\\d)`,
     "gi"
   );
-  for (const m of body.matchAll(urlRe)) {
-    addRef(m[2], m[4], Boolean(m[1]), m[3].toLowerCase() === "pull" ? "pull_request" : "issue");
+  for (const m of cleaned.matchAll(urlRe)) {
+    addRef(m[2], m[4], Boolean(m[1]), m[3].toLowerCase() === "pull" ? "pull_request" : "unknown");
   }
 
-  // Cross-repo owner/repo#123
+  // Cross-repo owner/repo#123 (exclude @scope/pkg#123 and URL path fragments)
   const crossRe = new RegExp(
-    `(${closingPrefix})?\\b([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\\d+)\\b`,
+    `(${closingPrefix})?(?<![A-Za-z0-9_./@-])([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#([1-9]\\d{0,8})\\b(?![A-Fa-f0-9])`,
     "gi"
   );
-  for (const m of body.matchAll(crossRe)) {
+  for (const m of cleaned.matchAll(crossRe)) {
     addRef(m[2], m[3], Boolean(m[1]), "unknown");
   }
 
-  // Same-repo #123 (avoid matching inside owner/repo#123 or URLs)
-  const localRe = new RegExp(`(${closingPrefix})?(?<![A-Za-z0-9_./-])#(\\d+)\\b`, "gi");
-  for (const m of body.matchAll(localRe)) {
+  // Same-repo #123 (avoid matching inside owner/repo#123, URLs, or hex-like tokens)
+  const localRe = new RegExp(
+    `(${closingPrefix})?(?<![A-Za-z0-9_./-])#([1-9]\\d{0,8})\\b(?![A-Fa-f0-9])`,
+    "gi"
+  );
+  for (const m of cleaned.matchAll(localRe)) {
     addRef(defaultRepo, m[2], Boolean(m[1]), "unknown");
   }
 
@@ -185,8 +279,7 @@ function detectApiCandidates(rawDiff, diffError, filesTruncated) {
 
   for (const line of rawDiff.split("\n")) {
     if (line.startsWith("diff --git ")) {
-      const m = line.match(/^diff --git a\/(.+?) b\/(.+)$/);
-      currentFile = m ? m[2] : null;
+      currentFile = parseDiffGitPath(line);
       isRuntimeSrc = Boolean(
         currentFile &&
           PACKAGE_SRC_RE.test(currentFile) &&
@@ -202,23 +295,28 @@ function detectApiCandidates(rawDiff, diffError, filesTruncated) {
     if (!isRuntimeSrc || !currentFile) continue;
 
     if (line.startsWith("@@ ")) {
-      inExportedTypeContext = EXPORT_INTERFACE_HEADER_RE.test(line);
+      inExportedTypeContext = EXPORT_INTERFACE_HEADER_RE.test(line) && !/;\s*$/.test(line);
       continue;
     }
     if (line.startsWith("+++ ") || line.startsWith("--- ")) continue;
 
     if (EXPORT_DECL_RE.test(line)) {
       candidates.add(sanitizeToken(currentFile, MAX_PATH_LEN));
-      if (EXPORT_INTERFACE_HEADER_RE.test(line)) inExportedTypeContext = true;
+      inExportedTypeContext = EXPORT_MULTILINE_TYPE_OPEN_RE.test(line);
       continue;
     }
 
     if (line.startsWith(" ")) {
-      if (EXPORT_INTERFACE_HEADER_RE.test(line)) {
+      if (EXPORT_MULTILINE_TYPE_OPEN_RE.test(line)) {
         inExportedTypeContext = true;
-      } else if (/^ \}\s*;?\s*$/.test(line)) {
+      } else if (/^ \}(?:\s*;\s*|\s*)$/.test(line) || TOP_LEVEL_DECL_RE.test(line)) {
         inExportedTypeContext = false;
       }
+      continue;
+    }
+
+    if (/^[+-]\}(?:\s*;\s*|\s*)$/.test(line) || TOP_LEVEL_DECL_RE.test(line)) {
+      inExportedTypeContext = false;
       continue;
     }
 
@@ -242,8 +340,7 @@ function detectModeFlips(rawDiff) {
 
   for (const line of rawDiff.split("\n")) {
     if (line.startsWith("diff --git ")) {
-      const m = line.match(/^diff --git a\/(.+?) b\/(.+)$/);
-      currentFile = m ? m[2] : null;
+      currentFile = parseDiffGitPath(line);
       oldMode = null;
     } else if (line.startsWith("old mode ")) {
       oldMode = line.slice("old mode ".length).trim();
@@ -305,11 +402,25 @@ function summarizeReviewDecision(reviews, headSha, comments, authorLogin) {
     reviewDecision = "APPROVED";
   }
 
-  // Server-recorded GitHub timestamps for author comments (cannot be spoofed via Git metadata).
+  // Server-recorded GitHub timestamps for author comments (cannot be spoofed via Git metadata),
+  // including top-level COMMENTED PR reviews submitted by the author.
   const authorCommentTimes = (comments || [])
     .filter((c) => c.user && c.user.login === authorLogin && c.created_at)
     .map((c) => Date.parse(c.created_at))
     .filter((t) => Number.isFinite(t));
+  for (const r of reviews || []) {
+    const login = r.user && r.user.login;
+    if (
+      login === authorLogin &&
+      r.state === "COMMENTED" &&
+      typeof r.body === "string" &&
+      r.body.trim().length > 0 &&
+      r.submitted_at
+    ) {
+      const t = Date.parse(r.submitted_at);
+      if (Number.isFinite(t)) authorCommentTimes.push(t);
+    }
+  }
   const latestAuthorComment =
     authorCommentTimes.length > 0 ? Math.max(...authorCommentTimes) : -Infinity;
 
@@ -342,6 +453,24 @@ function summarizeReviewDecision(reviews, headSha, comments, authorLogin) {
     latest_change_request_at: latestChangeRequestAt,
     unaddressed_change_request: unaddressedChangeRequest
   };
+}
+
+function isTrustedClaCheckRun(run) {
+  if (!run || !CLA_CHECK_RE.test(run.name || "")) return false;
+  const app = run.app;
+  if (!app) return false;
+  const slug = String(app.slug || "").toLowerCase();
+  if (slug === "github-actions" || app.id === 15368) return false;
+  return TRUSTED_CLA_APP_SLUGS.has(slug) || TRUSTED_CLA_APP_IDS.has(Number(app.id));
+}
+
+function isTrustedClaStatus(st) {
+  if (!st || !CLA_CHECK_RE.test(st.context || "")) return false;
+  const creator = st.creator;
+  if (!creator || !creator.login) return false;
+  const login = String(creator.login).toLowerCase();
+  if (login === "github-actions[bot]") return false;
+  return TRUSTED_CLA_STATUS_CREATORS.has(login);
 }
 
 function summarizeChecks(
@@ -400,11 +529,13 @@ function summarizeChecks(
   let hasCircleCiJobFailing = false;
   let hasCircleCiJobPending = false;
 
-  const updateCla = (name, state) => {
-    if (!CLA_CHECK_RE.test(name || "")) return;
+  // Priority: failing > unavailable > pending > passing > not_configured
+  const updateCla = (state) => {
     if (state === "failing") {
       claState = "failing";
-    } else if (state === "pending" && claState !== "failing") {
+    } else if (state === "unavailable" && claState !== "failing") {
+      claState = "unavailable";
+    } else if (state === "pending" && claState !== "failing" && claState !== "unavailable") {
       claState = "pending";
     } else if (state === "passing" && claState === "not_configured") {
       claState = "passing";
@@ -414,42 +545,47 @@ function summarizeChecks(
   for (const run of checkRuns || []) {
     const rawName = run.name || "unnamed-check";
     const safeName = sanitizeCheckName(rawName, MAX_IDENTIFIER_LEN);
-    const isCla = CLA_CHECK_RE.test(rawName);
+    const isCla = isTrustedClaCheckRun(run);
     const isCircleCiRollup =
       rawName === "commit" &&
       Boolean(run.app && (run.app.slug === "circleci-checks" || run.app.id === 18001));
     if (run.status !== "completed") {
       pendingItems.push({ label: safeName, isCla, isCircleCiRollup });
-      updateCla(rawName, "pending");
+      if (isCla) updateCla("pending");
       continue;
     }
     const c = run.conclusion;
-    if (c === "success" || c === "neutral" || c === "skipped") {
+    if (c === "success") {
       passing += 1;
-      updateCla(rawName, "passing");
+      if (isCla) updateCla("passing");
+    } else if (c === "neutral" || c === "skipped") {
+      passing += 1;
+      // Never treat skipped/neutral CLA check runs as passing.
+      if (isCla) updateCla("unavailable");
     } else if (c === "cancelled") {
       cancelled.push(safeName);
+      if (isCla) updateCla("unavailable");
     } else {
       failingItems.push({
         label: `${safeName}:${sanitizeToken(c || "failed", 24)}`,
         isCla,
         isCircleCiRollup
       });
-      updateCla(rawName, "failing");
+      if (isCla) updateCla("failing");
     }
   }
 
   for (const st of (combinedStatus && combinedStatus.statuses) || []) {
     const rawName = st.context || "unnamed-status";
     const safeName = sanitizeCheckName(rawName, MAX_IDENTIFIER_LEN);
-    const isCla = CLA_CHECK_RE.test(rawName);
+    const isCla = isTrustedClaStatus(st);
     const isCircleCiJob = /^ci\/circleci:/i.test(rawName);
     if (st.state === "success") {
       passing += 1;
-      updateCla(rawName, "passing");
+      if (isCla) updateCla("passing");
     } else if (st.state === "pending") {
       pendingItems.push({ label: safeName, isCla, isCircleCiRollup: false });
-      updateCla(rawName, "pending");
+      if (isCla) updateCla("pending");
       if (!isCla && isCircleCiJob) hasCircleCiJobPending = true;
     } else {
       failingItems.push({
@@ -457,7 +593,7 @@ function summarizeChecks(
         isCla,
         isCircleCiRollup: false
       });
-      updateCla(rawName, "failing");
+      if (isCla) updateCla("failing");
       if (!isCla && isCircleCiJob) hasCircleCiJobFailing = true;
     }
   }
@@ -554,22 +690,31 @@ function buildPrSignals({
 
   const hasTestFiles = filenames.some((f) => TEST_FILE_RE.test(f));
   const hasStoryOrVisual = filenames.some((f) => STORY_OR_VISUAL_RE.test(f));
+  const isNonTestSource = (f) => !TEST_FILE_RE.test(f) && !DOC_OR_CONFIG_RE.test(f);
   const touchesRuntimeSource = filenames.some(
     (f) =>
       PACKAGE_RUNTIME_RE.test(f) &&
-      !TEST_FILE_RE.test(f) &&
+      isNonTestSource(f) &&
       !STORY_OR_VISUAL_RE.test(f) &&
-      !DOC_OR_CONFIG_RE.test(f) &&
       !/\.d\.ts$/i.test(f)
   );
-  const touchesPublicApi = filenames.some((f) => PUBLIC_API_RE.test(f) && !TEST_FILE_RE.test(f));
+  const touchesPublicApi = filenames.some(
+    (f) =>
+      RFC_PATH_RE.test(f) ||
+      (PACKAGE_RUNTIME_RE.test(f) &&
+        !TEST_FILE_RE.test(f) &&
+        !STORY_OR_VISUAL_RE.test(f) &&
+        (PUBLIC_API_TYPES_RE.test(f) || (PUBLIC_API_INDEX_RE.test(f) && !DOC_OR_CONFIG_RE.test(f))))
+  );
   const touchesDesignSurface = filenames.some(
-    (f) => DESIGN_SURFACE_RE.test(f) && !TEST_FILE_RE.test(f)
+    (f) => DESIGN_SURFACE_RE.test(f) && isNonTestSource(f) && !STORY_OR_VISUAL_RE.test(f)
   );
   const touchesUiPaths = filenames.some(
-    (f) => UI_PATH_RE.test(f) && !TEST_FILE_RE.test(f) && !STORY_OR_VISUAL_RE.test(f)
+    (f) => UI_PATH_RE.test(f) && isNonTestSource(f) && !STORY_OR_VISUAL_RE.test(f)
   );
-  const touchesCorePaths = filenames.some((f) => CORE_PATH_RE.test(f) && !TEST_FILE_RE.test(f));
+  const touchesCorePaths = filenames.some(
+    (f) => CORE_PATH_RE.test(f) && isNonTestSource(f) && !STORY_OR_VISUAL_RE.test(f)
+  );
   const touchesToolingOrInfra = allTouchedAreas.some((area) => TOOLING_AREA_SET.has(area));
 
   const additions = Number(pr.additions || 0);
@@ -582,16 +727,38 @@ function buildPrSignals({
     String(repo || "").toLowerCase(),
     "adobe/react-spectrum"
   ]);
-  const linkedItems = skippedForDraft
+  const selfPrNumber = pr && Number.isSafeInteger(Number(pr.number)) ? Number(pr.number) : null;
+  const rawLinkedItems = skippedForDraft
     ? []
-    : (
-        Array.isArray(linkedItemsOverride)
-          ? linkedItemsOverride
-          : parseLinkedItems(pr.body || "", repo)
-      ).slice(0, MAX_REPORTED_ITEMS);
-  const eligibleLinkedItems = linkedItems.filter((item) =>
-    eligibleLinkedRepos.has(String(item.repo || "").toLowerCase())
-  );
+    : Array.isArray(linkedItemsOverride)
+      ? linkedItemsOverride
+      : parseLinkedItems(pr.body || "", repo, selfPrNumber);
+  const eligibleLinkedItems = rawLinkedItems
+    .filter((item) => {
+      if (!item || !item.repo) return false;
+      const itemRepoLower = String(item.repo).toLowerCase();
+      if (!eligibleLinkedRepos.has(itemRepoLower)) return false;
+      if (
+        selfPrNumber !== null &&
+        Number(item.number) === selfPrNumber &&
+        itemRepoLower === String(repo || "").toLowerCase()
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .map((item) => ({
+      repo: sanitizeToken(item.repo, MAX_IDENTIFIER_LEN),
+      number: Number(item.number),
+      is_closing: Boolean(item.is_closing),
+      kind_hint:
+        item.kind_hint === "issue" || item.kind_hint === "pull_request"
+          ? item.kind_hint
+          : "unknown"
+    }))
+    .sort((a, b) => Number(b.is_closing) - Number(a.is_closing))
+    .slice(0, MAX_REPORTED_ITEMS);
+  const linkedItems = eligibleLinkedItems;
   const hasConfirmedLinkedIssue = eligibleLinkedItems.some((item) => item.kind_hint === "issue");
   const hasUnverifiedLinkedItem = eligibleLinkedItems.some((item) => item.kind_hint === "unknown");
   const hasLinkedPrOnly =
@@ -606,6 +773,14 @@ function buildPrSignals({
   reviewSummary.comments_truncated = Boolean(commentsTruncated);
   reviewSummary.reviews_available = !reviewsError;
   reviewSummary.comments_available = !commentsError;
+  const reviewCoverageIncomplete = Boolean(
+    reviewsTruncated || commentsTruncated || reviewsError || commentsError
+  );
+  if (reviewCoverageIncomplete && reviewSummary.unaddressed_change_request) {
+    // Coverage limits must never emit an automatic Gate 2 blocker.
+    reviewSummary.unaddressed_change_request = false;
+    reviewSummary.change_request_coverage_incomplete = true;
+  }
   const checksSummary = summarizeChecks(
     checkRuns,
     combinedStatus,
@@ -766,7 +941,9 @@ function buildPrSignals({
         ? "skipped_draft"
         : diffError
           ? "unavailable"
-          : "scanned"
+          : filesTruncated
+            ? "truncated"
+            : "scanned"
     },
     packages: {
       touched: touchedPackages,
@@ -867,7 +1044,12 @@ function findMatchingLabelName(labels, targetName) {
   return null;
 }
 
-function planDeterministicPrPrecheck({ isDraft, claStatus, existingLabels }) {
+function planDeterministicPrPrecheck({
+  isDraft,
+  claStatus,
+  existingLabels,
+  checksTruncated = false
+}) {
   if (isDraft) {
     return {
       skip_agent: true,
@@ -892,7 +1074,8 @@ function planDeterministicPrPrecheck({ isDraft, claStatus, existingLabels }) {
     };
   }
 
-  if (claStatus === "passing" && existingClaLabel) {
+  // Never remove unsigned CLA when check coverage was truncated.
+  if (claStatus === "passing" && existingClaLabel && !checksTruncated) {
     return {
       skip_agent: false,
       skip_reason: "",
@@ -913,6 +1096,65 @@ function planDeterministicPrPrecheck({ isDraft, claStatus, existingLabels }) {
   };
 }
 
+function fetchCommitChecks(repo, headSha) {
+  let checkRuns = [];
+  let combinedStatus = null;
+  let checksTruncated = false;
+  let checksError = null;
+  if (!headSha) {
+    return { checkRuns, combinedStatus, checksTruncated, checksError };
+  }
+
+  try {
+    let totalCheckRuns = 0;
+    for (let page = 1; page <= MAX_CHECK_PAGES; page += 1) {
+      const cr = ghApiJson(
+        `repos/${repo}/commits/${headSha}/check-runs?per_page=100&page=${page}`
+      );
+      const batch = Array.isArray(cr && cr.check_runs) ? cr.check_runs : [];
+      totalCheckRuns = Number((cr && cr.total_count) || 0);
+      checkRuns.push(...batch);
+      if (batch.length < 100 || (totalCheckRuns > 0 && checkRuns.length >= totalCheckRuns)) {
+        break;
+      }
+      if (page === MAX_CHECK_PAGES) {
+        checksTruncated = true;
+      }
+    }
+    if (totalCheckRuns > checkRuns.length) {
+      checksTruncated = true;
+    }
+
+    const allStatuses = [];
+    let totalStatuses = 0;
+    for (let page = 1; page <= MAX_CHECK_PAGES; page += 1) {
+      const st = ghApiJson(
+        `repos/${repo}/commits/${headSha}/status?per_page=100&page=${page}`
+      );
+      if (page === 1) combinedStatus = st;
+      const batch = Array.isArray(st && st.statuses) ? st.statuses : [];
+      totalStatuses = Number((st && st.total_count) || 0);
+      allStatuses.push(...batch);
+      if (batch.length < 100 || (totalStatuses > 0 && allStatuses.length >= totalStatuses)) {
+        break;
+      }
+      if (page === MAX_CHECK_PAGES) {
+        checksTruncated = true;
+      }
+    }
+    if (totalStatuses > allStatuses.length) {
+      checksTruncated = true;
+    }
+    if (combinedStatus) {
+      combinedStatus = { ...combinedStatus, statuses: allStatuses };
+    }
+  } catch (err) {
+    checksError = err && err.message ? err.message.split("\n")[0] : "check API unavailable";
+  }
+
+  return { checkRuns, combinedStatus, checksTruncated, checksError };
+}
+
 function checkPrClaStatus({ repo, prNumber }) {
   // Lightweight read-only CLA check for deterministic pre-triage (no diff/review/comment fetches).
   const pr = ghApiJson(`repos/${repo}/pulls/${prNumber}`);
@@ -920,30 +1162,16 @@ function checkPrClaStatus({ repo, prNumber }) {
     return {
       is_draft: true,
       cla_status: "skipped_draft",
+      checks_truncated: false,
       checks_error: null
     };
   }
 
-  let checkRuns = [];
-  let combinedStatus = null;
-  let checksTruncated = false;
-  let checksError = null;
   const headSha = pr.head && pr.head.sha;
-  if (headSha) {
-    try {
-      const cr = ghApiJson(`repos/${repo}/commits/${headSha}/check-runs?per_page=100`);
-      checkRuns = Array.isArray(cr.check_runs) ? cr.check_runs : [];
-      combinedStatus = ghApiJson(`repos/${repo}/commits/${headSha}/status`);
-      const statusesCount =
-        combinedStatus && Array.isArray(combinedStatus.statuses) ? combinedStatus.statuses.length : 0;
-      checksTruncated =
-        (Number(cr.total_count || 0) > checkRuns.length) ||
-        checkRuns.length >= 100 ||
-        statusesCount >= 100;
-    } catch (err) {
-      checksError = err && err.message ? err.message.split("\n")[0] : "check API unavailable";
-    }
-  }
+  const { checkRuns, combinedStatus, checksTruncated, checksError } = fetchCommitChecks(
+    repo,
+    headSha
+  );
 
   const checksSummary = summarizeChecks(
     checkRuns,
@@ -956,6 +1184,7 @@ function checkPrClaStatus({ repo, prNumber }) {
   return {
     is_draft: false,
     cla_status: checksSummary.cla_status,
+    checks_truncated: checksSummary.checks_truncated,
     checks_error: checksError
   };
 }
@@ -1003,50 +1232,53 @@ function collectPrSignals({ repo, prNumber }) {
     filesError = err && err.message ? err.message.split("\n")[0] : "files API unavailable";
   }
 
-  let reviews = [];
+  const reviews = [];
   let reviewsTruncated = false;
   let reviewsError = null;
   try {
-    reviews = ghApiJson(`repos/${repo}/pulls/${prNumber}/reviews?per_page=100`);
-    reviewsTruncated = Array.isArray(reviews) && reviews.length >= 100;
+    for (let page = 1; page <= MAX_REVIEW_PAGES; page += 1) {
+      const batch = ghApiJson(`repos/${repo}/pulls/${prNumber}/reviews?per_page=100&page=${page}`);
+      if (!Array.isArray(batch)) break;
+      reviews.push(...batch);
+      if (batch.length < 100) break;
+      if (page === MAX_REVIEW_PAGES) reviewsTruncated = true;
+    }
   } catch (err) {
     reviewsError = err && err.message ? err.message.split("\n")[0] : "reviews API unavailable";
   }
 
-  let comments = [];
+  const comments = [];
   let commentsTruncated = false;
   let commentsError = null;
   try {
-    const issueComments = ghApiJson(`repos/${repo}/issues/${prNumber}/comments?per_page=100`);
-    const reviewComments = ghApiJson(`repos/${repo}/pulls/${prNumber}/comments?per_page=100`);
-    comments = [...issueComments, ...reviewComments];
-    commentsTruncated =
-      (Array.isArray(issueComments) && issueComments.length >= 100) ||
-      (Array.isArray(reviewComments) && reviewComments.length >= 100);
+    for (let page = 1; page <= MAX_COMMENT_PAGES; page += 1) {
+      const batch = ghApiJson(`repos/${repo}/issues/${prNumber}/comments?per_page=100&page=${page}`);
+      if (!Array.isArray(batch)) break;
+      comments.push(...batch);
+      if (batch.length < 100) break;
+      if (page === MAX_COMMENT_PAGES) commentsTruncated = true;
+    }
   } catch (err) {
-    commentsError = err && err.message ? err.message.split("\n")[0] : "comments API unavailable";
+    commentsError = err && err.message ? err.message.split("\n")[0] : "issue comments API unavailable";
+  }
+  try {
+    for (let page = 1; page <= MAX_COMMENT_PAGES; page += 1) {
+      const batch = ghApiJson(`repos/${repo}/pulls/${prNumber}/comments?per_page=100&page=${page}`);
+      if (!Array.isArray(batch)) break;
+      comments.push(...batch);
+      if (batch.length < 100) break;
+      if (page === MAX_COMMENT_PAGES) commentsTruncated = true;
+    }
+  } catch (err) {
+    const msg = err && err.message ? err.message.split("\n")[0] : "review comments API unavailable";
+    commentsError = commentsError ? `${commentsError}; ${msg}` : msg;
   }
 
-  let checkRuns = [];
-  let combinedStatus = null;
-  let checksTruncated = false;
-  let checksError = null;
   const headSha = pr.head && pr.head.sha;
-  if (headSha) {
-    try {
-      const cr = ghApiJson(`repos/${repo}/commits/${headSha}/check-runs?per_page=100`);
-      checkRuns = Array.isArray(cr.check_runs) ? cr.check_runs : [];
-      combinedStatus = ghApiJson(`repos/${repo}/commits/${headSha}/status`);
-      const statusesCount =
-        combinedStatus && Array.isArray(combinedStatus.statuses) ? combinedStatus.statuses.length : 0;
-      checksTruncated =
-        (Number(cr.total_count || 0) > checkRuns.length) ||
-        checkRuns.length >= 100 ||
-        statusesCount >= 100;
-    } catch (err) {
-      checksError = err && err.message ? err.message.split("\n")[0] : "check API unavailable";
-    }
-  }
+  const { checkRuns, combinedStatus, checksTruncated, checksError } = fetchCommitChecks(
+    repo,
+    headSha
+  );
 
   let rawDiff = null;
   let diffError = null;
@@ -1056,7 +1288,11 @@ function collectPrSignals({ repo, prNumber }) {
     diffError = err && err.message ? err.message.split("\n")[0] : "diff API unavailable";
   }
 
-  const parsedLinked = parseLinkedItems(pr.body || "", repo).slice(0, MAX_REPORTED_ITEMS);
+  const eligibleRepos = new Set([String(repo || "").toLowerCase(), "adobe/react-spectrum"]);
+  const parsedLinked = parseLinkedItems(pr.body || "", repo, prNumber)
+    .filter((item) => eligibleRepos.has(String(item.repo || "").toLowerCase()))
+    .sort((a, b) => Number(b.is_closing) - Number(a.is_closing))
+    .slice(0, MAX_REPORTED_ITEMS);
   const resolvedLinked = resolveLinkedItemKinds(parsedLinked, repo);
 
   return buildPrSignals({

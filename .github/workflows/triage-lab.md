@@ -81,12 +81,13 @@ jobs:
 
           if (issue.pull_request) {
             const cla = issue.draft === true
-              ? { is_draft: true, cla_status: "skipped_draft", checks_error: null }
+              ? { is_draft: true, cla_status: "skipped_draft", checks_truncated: false, checks_error: null }
               : checkPrClaStatus({ repo, prNumber: issue.number });
             const plan = planDeterministicPrPrecheck({
               isDraft: Boolean(cla.is_draft),
               claStatus: cla.cla_status,
-              existingLabels: issue.labels
+              existingLabels: issue.labels,
+              checksTruncated: Boolean(cla.checks_truncated)
             });
 
             skipAgent = plan.skip_agent;

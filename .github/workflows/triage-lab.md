@@ -239,17 +239,6 @@ pre-agent-steps:
       }
       fs.writeFileSync("/tmp/gh-aw/agent/triage-item.json", JSON.stringify(triageItem, null, 2) + "\n");
       EOF
-
-post-steps:
-  - name: Preserve unreviewed triage draft
-    if: always()
-    uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-    with:
-      name: triage-draft-${{ github.run_id }}-${{ github.run_attempt }}
-      path: .github/triage/tmp-digests/triage-item-*.md
-      include-hidden-files: true
-      if-no-files-found: ignore
-      retention-days: 7
 ---
 
 # Manual item triage
@@ -425,10 +414,7 @@ Otherwise, stop gathering evidence once the policy supports a handoff. Request:
    and `labels: ["waiting for author"]` (skip if that label is already present
    on the item). Never apply it on ignored draft PRs, unsigned-CLA PRs (handled
    deterministically before the agent runs), **Ready for maintainer review**,
-   **Ready for review**, **Needs policy/design decision**, **Needs specialist
-   review**, **Assessment incomplete**, or related items, and never apply any
-   other label.
+   **Needs policy/design decision**, **Assessment incomplete**, or related
+   items, and never apply any other label.
 
-Do not claim safe-output success before execution. Trusted post-steps may
-preserve a separate unreviewed draft artifact; it does not prove publication or
-a passed safety check. Do not request a second artifact upload for that draft.
+Do not claim safe-output success before execution.

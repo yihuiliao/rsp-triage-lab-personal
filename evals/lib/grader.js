@@ -26,7 +26,9 @@ const VALID_ISSUE_TYPES = new Set(["Bug", "Feature", "", null]);
 
 const UNRESOLVED_FORBIDDEN_PHRASES = [
   "broken existing interaction",
+  "valid bug",
   "supported input path",
+  "supported interaction",
   "broken interaction",
   "missing support on an otherwise supported"
 ];

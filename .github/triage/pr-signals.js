@@ -75,7 +75,27 @@ const EXPORT_MULTILINE_TYPE_OPEN_RE =
 const TOP_LEVEL_DECL_RE =
   /^[ +-](?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+function|abstract\s+class|interface|type|function|const|let|var|class|enum)\b/;
 const INTERFACE_MEMBER_CHANGE_RE = /^[+-]\s*(?:readonly\s+)?[A-Za-z0-9_$'"]+\??\s*[:(]/;
+const REPO_SLUG_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const MAX_LINKED_KIND_LOOKUPS = 2;
+
+function validateRepoSlug(repo) {
+  if (typeof repo !== "string" || !REPO_SLUG_RE.test(repo)) {
+    throw new Error(`Invalid repository slug "${repo}" (expected owner/repo).`);
+  }
+  const [owner, name] = repo.split("/");
+  if (owner.startsWith("-") || owner === "." || owner === ".." || name === "." || name === "..") {
+    throw new Error(`Invalid repository slug "${repo}" (invalid owner or path traversal segment).`);
+  }
+  return repo;
+}
+
+function validatePrNumber(prNumber) {
+  const num = typeof prNumber === "number" ? prNumber : Number(prNumber);
+  if (!Number.isSafeInteger(num) || num <= 0 || String(num) !== String(prNumber)) {
+    throw new Error(`Invalid pull request number "${prNumber}".`);
+  }
+  return num;
+}
 
 function sanitizeToken(value, maxLen = MAX_IDENTIFIER_LEN) {
   if (typeof value !== "string") return "";
@@ -150,62 +170,185 @@ function isV3MaintenancePackage(pkg) {
   return false;
 }
 
+function stripDelimited(text, open, close) {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const start = text.indexOf(open, i);
+    if (start === -1) {
+      out += text.slice(i);
+      break;
+    }
+    const end = text.indexOf(close, start + open.length);
+    if (end === -1) {
+      out += text.slice(i);
+      break;
+    }
+    out += text.slice(i, start) + " ";
+    i = end + close.length;
+  }
+  return out;
+}
+
+function stripInlineCode(text) {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const start = text.indexOf("`", i);
+    if (start === -1) {
+      out += text.slice(i);
+      break;
+    }
+    let end = start + 1;
+    while (end < text.length && text[end] !== "`" && text[end] !== "\n") {
+      end += 1;
+    }
+    if (end < text.length && text[end] === "`" && end > start + 1) {
+      out += text.slice(i, start) + " ";
+      i = end + 1;
+    } else {
+      const next = end < text.length && text[end] === "\n" ? end + 1 : start + 1;
+      out += text.slice(i, next);
+      i = next;
+    }
+  }
+  return out;
+}
+
 function stripHtmlCommentsAndCode(text) {
   if (!text || typeof text !== "string") return "";
-  // Linear-time stripping of HTML comments, fenced code blocks, and inline code spans.
-  let out = text.replace(/<!--[\s\S]*?-->/g, " ");
-  out = out.replace(/```[\s\S]*?```/g, " ");
-  out = out.replace(/~~~[\s\S]*?~~~/g, " ");
-  out = out.replace(/`[^`\n]+`/g, " ");
+  let out = stripDelimited(text, "<!--", "-->");
+  out = stripDelimited(out, "```", "```");
+  out = stripDelimited(out, "~~~", "~~~");
+  out = stripInlineCode(out);
   return out;
+}
+
+const GIT_C_ESCAPES = {
+  a: 0x07,
+  b: 0x08,
+  f: 0x0c,
+  n: 0x0a,
+  r: 0x0d,
+  t: 0x09,
+  v: 0x0b,
+  "\\": 0x5c,
+  '"': 0x22
+};
+
+function readQuotedGitToken(str, start) {
+  if (start >= str.length || str[start] !== '"') return null;
+  const bytes = [];
+  let segStart = start + 1;
+  let i = start + 1;
+  const flushSegment = (end) => {
+    if (end > segStart) {
+      for (const byte of Buffer.from(str.slice(segStart, end), "utf8")) {
+        bytes.push(byte);
+      }
+    }
+  };
+  while (i < str.length) {
+    if (str[i] === "\\" && i + 1 < str.length) {
+      flushSegment(i);
+      const next = str[i + 1];
+      if (i + 3 < str.length && /^[0-7]{3}$/.test(str.slice(i + 1, i + 4))) {
+        const octVal = parseInt(str.slice(i + 1, i + 4), 8);
+        if (octVal <= 0xff) {
+          bytes.push(octVal);
+          i += 4;
+          segStart = i;
+          continue;
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(GIT_C_ESCAPES, next)) {
+        bytes.push(GIT_C_ESCAPES[next]);
+      } else {
+        for (const byte of Buffer.from(next, "utf8")) {
+          bytes.push(byte);
+        }
+      }
+      i += 2;
+      segStart = i;
+      continue;
+    }
+    if (str[i] === '"') {
+      flushSegment(i);
+      return { value: Buffer.from(bytes).toString("utf8"), nextIndex: i + 1 };
+    }
+    i += 1;
+  }
+  return null;
+}
+
+function unquoteGitPath(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('"')) {
+    const parsed = readQuotedGitToken(trimmed, 0);
+    return parsed && parsed.nextIndex === trimmed.length ? parsed.value : null;
+  }
+  return trimmed;
 }
 
 function parseDiffGitPath(line) {
   if (typeof line !== "string" || !line.startsWith("diff --git ")) return null;
   const rest = line.slice("diff --git ".length);
-  const readToken = (start) => {
-    if (start >= rest.length) return null;
-    if (rest[start] === '"') {
-      let value = "";
-      let i = start + 1;
-      while (i < rest.length) {
-        if (rest[i] === "\\" && i + 1 < rest.length) {
-          const next = rest[i + 1];
-          if (next === '"' || next === "\\") {
-            value += next;
-            i += 2;
-          } else if (next === "t") {
-            value += "\t";
-            i += 2;
-          } else if (next === "n") {
-            value += "\n";
-            i += 2;
-          } else {
-            value += next;
-            i += 2;
-          }
-          continue;
-        }
-        if (rest[i] === '"') {
-          return { value, nextIndex: i + 1 };
-        }
-        value += rest[i];
-        i += 1;
-      }
-      return null;
-    }
-    const spaceIdx = rest.indexOf(" ", start);
-    if (spaceIdx === -1) return { value: rest.slice(start), nextIndex: rest.length };
-    return { value: rest.slice(start, spaceIdx), nextIndex: spaceIdx };
-  };
+  if (!rest) return null;
 
-  const first = readToken(0);
-  if (!first) return null;
-  let idx = first.nextIndex;
-  while (idx < rest.length && rest[idx] === " ") idx += 1;
-  const second = readToken(idx);
-  if (!second || !second.value.startsWith("b/")) return null;
-  return second.value.slice(2);
+  // Quoted first token (e.g. "a/foo\tbar" "b/foo\tbar" or "a/foo\tbar" b/new name).
+  if (rest[0] === '"') {
+    const first = readQuotedGitToken(rest, 0);
+    if (!first) return null;
+    let idx = first.nextIndex;
+    while (idx < rest.length && rest[idx] === " ") idx += 1;
+    if (idx >= rest.length) return null;
+    const second =
+      rest[idx] === '"'
+        ? (() => {
+            const parsed = readQuotedGitToken(rest, idx);
+            return parsed && parsed.nextIndex === rest.length ? parsed.value : null;
+          })()
+        : rest.slice(idx);
+    if (!second || !second.startsWith("b/")) return null;
+    return second.slice(2);
+  }
+
+  if (!rest.startsWith("a/")) return null;
+
+  // Unquoted first token + quoted second token (e.g. a/old name "b/new\tname").
+  if (rest.endsWith('"')) {
+    let searchFrom = 2;
+    while (searchFrom < rest.length) {
+      const idx = rest.indexOf(' "b/', searchFrom);
+      if (idx === -1) break;
+      const parsed = readQuotedGitToken(rest, idx + 1);
+      if (parsed && parsed.nextIndex === rest.length && parsed.value.startsWith("b/")) {
+        return parsed.value.slice(2);
+      }
+      searchFrom = idx + 1;
+    }
+    return null;
+  }
+
+  // Exact unquoted same-path match: "a/<X> b/<X>" (handles arbitrary spaces or " b/" in <X>).
+  const mid = (rest.length - 1) / 2;
+  if (
+    Number.isInteger(mid) &&
+    mid >= 2 &&
+    rest[mid] === " " &&
+    rest.startsWith("b/", mid + 1) &&
+    rest.slice(2, mid) === rest.slice(mid + 3)
+  ) {
+    return rest.slice(mid + 3);
+  }
+
+  // Fallback for unquoted renames: "a/<old> b/<new>".
+  const splitIdx = rest.lastIndexOf(" b/");
+  if (splitIdx >= 2) {
+    return rest.slice(splitIdx + 3);
+  }
+  return null;
 }
 
 function parseLinkedItems(body, defaultRepo, selfPrNumber = null) {
@@ -281,28 +424,51 @@ function detectApiCandidates(rawDiff, diffError, filesTruncated) {
   let isRuntimeSrc = false;
   let inExportedTypeContext = false;
 
+  const isRuntimeSourceFile = (filePath) =>
+    Boolean(
+      filePath &&
+        PACKAGE_SRC_RE.test(filePath) &&
+        !TEST_FILE_RE.test(filePath) &&
+        !STORY_OR_VISUAL_RE.test(filePath) &&
+        !DOC_OR_CONFIG_RE.test(filePath) &&
+        !/\.d\.ts$/i.test(filePath) &&
+        /\.[cm]?[jt]sx?$/i.test(filePath)
+    );
+
+  let inHeader = false;
   for (const line of rawDiff.split("\n")) {
     if (line.startsWith("diff --git ")) {
       currentFile = parseDiffGitPath(line);
-      isRuntimeSrc = Boolean(
-        currentFile &&
-          PACKAGE_SRC_RE.test(currentFile) &&
-          !TEST_FILE_RE.test(currentFile) &&
-          !STORY_OR_VISUAL_RE.test(currentFile) &&
-          !DOC_OR_CONFIG_RE.test(currentFile) &&
-          !/\.d\.ts$/i.test(currentFile) &&
-          /\.[cm]?[jt]sx?$/i.test(currentFile)
-      );
+      isRuntimeSrc = isRuntimeSourceFile(currentFile);
       inExportedTypeContext = false;
+      inHeader = true;
+      continue;
+    }
+    if (inHeader && line.startsWith("rename to ")) {
+      const renamed = unquoteGitPath(line.slice("rename to ".length));
+      if (renamed) {
+        currentFile = renamed;
+        isRuntimeSrc = isRuntimeSourceFile(currentFile);
+      }
+      continue;
+    }
+    if (inHeader && line.startsWith("+++ ")) {
+      const target = unquoteGitPath(line.slice(4));
+      if (target && target !== "/dev/null" && target.startsWith("b/")) {
+        currentFile = target.slice(2);
+        isRuntimeSrc = isRuntimeSourceFile(currentFile);
+      }
+      continue;
+    }
+    if (inHeader && line.startsWith("--- ")) continue;
+    if (line.startsWith("@@ ")) {
+      inHeader = false;
+      if (isRuntimeSrc && currentFile) {
+        inExportedTypeContext = EXPORT_INTERFACE_HEADER_RE.test(line) && !/;\s*$/.test(line);
+      }
       continue;
     }
     if (!isRuntimeSrc || !currentFile) continue;
-
-    if (line.startsWith("@@ ")) {
-      inExportedTypeContext = EXPORT_INTERFACE_HEADER_RE.test(line) && !/;\s*$/.test(line);
-      continue;
-    }
-    if (line.startsWith("+++ ") || line.startsWith("--- ")) continue;
 
     if (EXPORT_DECL_RE.test(line)) {
       candidates.add(sanitizeToken(currentFile, MAX_PATH_LEN));
@@ -341,30 +507,48 @@ function detectModeFlips(rawDiff) {
   const flips = [];
   let currentFile = null;
   let oldMode = null;
+  let pendingFlip = null;
+  let inHeader = false;
+
+  const flushPending = () => {
+    if (pendingFlip && currentFile && !EXECUTABLE_PATH_RE.test(currentFile)) {
+      flips.push({
+        file: sanitizeToken(currentFile, MAX_PATH_LEN),
+        old_mode: pendingFlip.old_mode,
+        new_mode: pendingFlip.new_mode
+      });
+    }
+    pendingFlip = null;
+  };
 
   for (const line of rawDiff.split("\n")) {
     if (line.startsWith("diff --git ")) {
+      flushPending();
       currentFile = parseDiffGitPath(line);
       oldMode = null;
-    } else if (line.startsWith("old mode ")) {
+      inHeader = true;
+    } else if (inHeader && line.startsWith("rename to ")) {
+      const renamed = unquoteGitPath(line.slice("rename to ".length));
+      if (renamed) currentFile = renamed;
+    } else if (inHeader && line.startsWith("+++ ")) {
+      const target = unquoteGitPath(line.slice(4));
+      if (target && target !== "/dev/null" && target.startsWith("b/")) {
+        currentFile = target.slice(2);
+      }
+    } else if (line.startsWith("@@ ")) {
+      inHeader = false;
+      flushPending();
+    } else if (inHeader && line.startsWith("old mode ")) {
       oldMode = line.slice("old mode ".length).trim();
-    } else if (line.startsWith("new mode ")) {
+    } else if (inHeader && line.startsWith("new mode ")) {
       const newMode = line.slice("new mode ".length).trim();
-      if (
-        currentFile &&
-        oldMode === "100644" &&
-        newMode === "100755" &&
-        !EXECUTABLE_PATH_RE.test(currentFile)
-      ) {
-        flips.push({
-          file: sanitizeToken(currentFile, MAX_PATH_LEN),
-          old_mode: oldMode,
-          new_mode: newMode
-        });
+      if (oldMode === "100644" && newMode === "100755") {
+        pendingFlip = { old_mode: oldMode, new_mode: newMode };
       }
       oldMode = null;
     }
   }
+  flushPending();
   return flips;
 }
 
@@ -1218,8 +1402,10 @@ function fetchCommitChecks(repo, headSha) {
 }
 
 function checkPrClaStatus({ repo, prNumber }) {
+  const validRepo = validateRepoSlug(repo);
+  const validPrNumber = validatePrNumber(prNumber);
   // Lightweight read-only CLA check for deterministic pre-triage (no diff/review/comment fetches).
-  const pr = ghApiJson(`repos/${repo}/pulls/${prNumber}`);
+  const pr = ghApiJson(`repos/${validRepo}/pulls/${validPrNumber}`);
   if (pr && pr.draft) {
     return {
       is_draft: true,
@@ -1231,7 +1417,7 @@ function checkPrClaStatus({ repo, prNumber }) {
 
   const headSha = pr.head && pr.head.sha;
   const { checkRuns, combinedStatus, checksTruncated, checksError } = fetchCommitChecks(
-    repo,
+    validRepo,
     headSha
   );
 
@@ -1252,8 +1438,10 @@ function checkPrClaStatus({ repo, prNumber }) {
 }
 
 function collectPrSignals({ repo, prNumber }) {
+  const validRepo = validateRepoSlug(repo);
+  const validPrNumber = validatePrNumber(prNumber);
   // Fail closed if primary PR metadata (including draft status) cannot be read.
-  const pr = ghApiJson(`repos/${repo}/pulls/${prNumber}`);
+  const pr = ghApiJson(`repos/${validRepo}/pulls/${validPrNumber}`);
   if (pr && pr.draft) {
     return buildPrSignals({
       repo,
@@ -1385,7 +1573,7 @@ if (require.main === module) {
     console.error("Usage: node pr-signals.js <owner/repo> <pr_number>");
     process.exit(1);
   }
-  const signals = collectPrSignals({ repo, prNumber: Number(prNumberArg) });
+  const signals = collectPrSignals({ repo: validateRepoSlug(repo), prNumber: Number(prNumberArg) });
   process.stdout.write(JSON.stringify(signals, null, 2) + "\n");
 }
 
@@ -1395,8 +1583,12 @@ module.exports = {
   AUTHORIZED_REVIEWER_ASSOCIATIONS,
   UNSIGNED_CLA_LABEL,
   UNSIGNED_CLA_COMMENT,
+  validateRepoSlug,
+  validatePrNumber,
   sanitizeToken,
   sanitizeCheckName,
+  stripHtmlCommentsAndCode,
+  parseDiffGitPath,
   classifyPackage,
   classifyArea,
   isActivePackage,

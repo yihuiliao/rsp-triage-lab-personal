@@ -37,8 +37,7 @@ or writes to `adobe/react-spectrum` (read-only lookups only, capped at 3 calls).
    gh aw run triage-lab -F item_number=123
    ```
 3. Check the comment posted on the item and download the full report artifact
-   (`triage-item-NUMBER-YYYY-MM-DD.md`). If a run stops early, an unreviewed
-   `triage-draft-*` artifact is uploaded when available.
+   (`triage-item-NUMBER-YYYY-MM-DD.md`).
 
 Runs use `gpt-5.6-luna` at medium reasoning effort (50-credit cap for triage,
 25-credit cap for threat detection).
@@ -83,17 +82,17 @@ node evals/run.js fixtures --validate
 # 2. Run the 7 issue edge-case tests
 node evals/run.js fixtures --run
 
-# 3. Grade issues or PRs against your answer keys (cached by policy + prompt)
-node evals/run.js batch --concurrency 4 --out-dir /tmp/rsp-eval
-node evals/run.js pr-batch --concurrency 4 --out-dir /tmp/rsp-pr-eval
+# 3. Grade issues or PRs against your answer keys (cached in .eval-cache/ by policy + prompt)
+node evals/run.js batch --concurrency 4
+node evals/run.js pr-batch --concurrency 4
 
 # 4. Re-score saved results after editing answer keys (0 AI credits)
-node evals/run.js regrade --out-dir /tmp/rsp-eval
-node evals/run.js pr-regrade --out-dir /tmp/rsp-pr-eval
+node evals/run.js regrade
+node evals/run.js pr-regrade
 ```
 
-Completed batches are cached in `--out-dir`, so re-running skips unchanged
-issues and writes `report/report.md` and `report/results.json`.
+Completed batches are cached in `.eval-cache/` (or `--out-dir`), so re-running
+skips unchanged items and writes `report/report.md` and `report/results.json`.
 
 To add or update an answer key, edit
 [`evals/cases/golden-decisions.json`](evals/cases/golden-decisions.json)

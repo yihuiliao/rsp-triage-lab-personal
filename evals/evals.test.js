@@ -5,14 +5,17 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 
 const {
   buildFixturePrompt,
   buildRunnerEnv,
   extractJsonObject,
+  findCopilotBinary,
   invokeRunner,
-  loadPolicy
+  loadPolicy,
+  parseRunnerCommand,
+  validateGitRef
 } = require("./lib/policy-runner.js");
 const {
   checkInvariants,
@@ -22,21 +25,30 @@ const {
   summarizeBatch
 } = require("./lib/grader.js");
 const {
+  DEFAULT_OUT_DIR,
   buildCacheMeta,
   chunkIntoBatches,
   filterAndSliceIssues,
   loadFixtures,
   loadGoldenDecisions,
+  parseConcurrency,
   parseIssueNumbers,
+  parseTimeoutMs,
+  resolveRunnerCmd,
   runBatch,
+  runFixtures,
   setGoldenDecision,
   toFreshIntakeIssue,
+  validateFixtureSuite,
   validateGoldenDecisions
 } = require("./lib/runner.js");
 
 const {
+  DEFAULT_PR_OUT_DIR,
   checkPrInvariants,
   extractPrOutcome,
+  fetchCommitChecks,
+  fetchPrePrLinkedItems,
   loadPrGoldenDecisions,
   renderPrMarkdownReport,
   runPrBatch,
@@ -542,4 +554,379 @@ test("pr-signals treats merge conflicts and lint-only CI failures as non-blockin
     linkedItemsOverride: linked
   });
   assert.ok(claFail.deterministic_blockers.some((b) => b.id === "cla_failing"));
+});
+
+test("pr-signals validates repo/prNumber, strips comments linearly, parses spaced diff paths, and reminds on unsigned CLA", () => {
+  const {
+    UNSIGNED_CLA_COMMENT,
+    buildPrSignals,
+    checkPrClaStatus,
+    collectPrSignals,
+    parseDiffGitPath,
+    planDeterministicPrPrecheck,
+    stripHtmlCommentsAndCode,
+    validatePrNumber,
+    validateRepoSlug
+  } = require("../.github/triage/pr-signals.js");
+
+  assert.equal(validateRepoSlug("adobe/react-spectrum"), "adobe/react-spectrum");
+  assert.equal(validatePrNumber("42"), 42);
+  for (const badRepo of ["../etc", "owner/..", "./repo", "owner/repo?x=1", "-owner/repo", "owner/repo/extra", ""]) {
+    assert.throws(() => validateRepoSlug(badRepo), /Invalid repository/);
+    assert.throws(() => collectPrSignals({ repo: badRepo, prNumber: 1 }), /Invalid repository/);
+    assert.throws(() => checkPrClaStatus({ repo: badRepo, prNumber: 1 }), /Invalid repository/);
+  }
+  for (const badNum of [0, -5, "1abc", "NaN", 1.5]) {
+    assert.throws(() => validatePrNumber(badNum), /Invalid pull request number/);
+  }
+
+  // Linear-time HTML comment / code stripping
+  assert.equal(
+    stripHtmlCommentsAndCode("Keep <!-- Fixes #1 --> `Fixes #2` ```\nFixes #3\n``` Fixes #4")
+      .replace(/\s+/g, " ")
+      .trim(),
+    "Keep Fixes #4"
+  );
+  const start = Date.now();
+  const unclosed = "<!-- ".repeat(20000);
+  assert.equal(stripHtmlCommentsAndCode(unclosed), unclosed);
+  assert.equal(stripHtmlCommentsAndCode(`${unclosed}-->`).trim(), "");
+  assert.ok(Date.now() - start < 250, "stripHtmlCommentsAndCode should scale linearly");
+
+  // Space- and quote-safe diff path parsing + mode flip / API detection
+  assert.equal(
+    parseDiffGitPath("diff --git a/packages/my dir/src/index.ts b/packages/my dir/src/index.ts"),
+    "packages/my dir/src/index.ts"
+  );
+  assert.equal(
+    parseDiffGitPath('diff --git "a/packages/a b/file.ts" "b/packages/a b/file.ts"'),
+    "packages/a b/file.ts"
+  );
+  assert.equal(
+    parseDiffGitPath('diff --git "a/packages/foo/src/caf\\303\\251.ts" "b/packages/foo/src/caf\\303\\251.ts"'),
+    "packages/foo/src/café.ts"
+  );
+  const spacedDiff = [
+    "diff --git a/packages/my pkg/src/index.ts b/packages/my pkg/src/index.ts",
+    "old mode 100644",
+    "new mode 100755",
+    "--- a/packages/my pkg/src/index.ts",
+    "+++ b/packages/my pkg/src/index.ts",
+    "@@ -1 +1,2 @@",
+    " export interface ExistingProps {}",
+    "+export interface NewSpacedProps { foo: string; }"
+  ].join("\n");
+  const spacedSignals = buildPrSignals({
+    repo: "adobe/react-spectrum",
+    pr: { number: 77, title: "Spaced path", body: "Fixes #10", user: { login: "contrib" }, draft: false },
+    files: [{ filename: "packages/my pkg/src/index.ts", status: "modified", additions: 1, deletions: 0 }],
+    reviews: [],
+    comments: [],
+    checkRuns: [],
+    combinedStatus: { statuses: [] },
+    rawDiff: spacedDiff,
+    linkedItemsOverride: [{ repo: "adobe/react-spectrum", number: 10, is_closing: true, kind_hint: "issue" }]
+  });
+  assert.deepEqual(spacedSignals.hygiene.file_mode_flips, [
+    { file: "packages/my_pkg/src/index.ts", old_mode: "100644", new_mode: "100755" }
+  ]);
+  assert.equal(spacedSignals.surfaces.api_candidate_status, "detected");
+  assert.ok(
+    spacedSignals.surfaces.api_candidate_files.includes("packages/my_pkg/src/index.ts")
+  );
+
+  // Unsigned CLA should still post reminder even when unsigned CLA label is already present
+  const claPlan = planDeterministicPrPrecheck({
+    isDraft: false,
+    claStatus: "failing",
+    existingLabels: ["unsigned CLA"]
+  });
+  assert.equal(claPlan.skip_agent, true);
+  assert.deepEqual(claPlan.add_labels, []);
+  assert.equal(claPlan.post_comment, UNSIGNED_CLA_COMMENT);
+});
+
+test("eval harness security guards: repo-local cache, git-ref, runner argv parsing, fixture id, and concurrency", async () => {
+  const repoRoot = path.resolve(__dirname, "..");
+  assert.equal(DEFAULT_OUT_DIR, path.join(repoRoot, ".eval-cache", "issues"));
+  assert.equal(DEFAULT_PR_OUT_DIR, path.join(repoRoot, ".eval-cache", "prs"));
+
+  assert.equal(validateGitRef("HEAD~1"), "HEAD~1");
+  for (const badRef of ["--format=raw", "HEAD:path", "main branch", "", "HEAD~1..HEAD", "^HEAD", "HEAD@{0}"]) {
+    assert.throws(() => validateGitRef(badRef), /Invalid --git-ref/);
+    assert.throws(() => loadPolicy({ gitRef: badRef }), /Invalid --git-ref/);
+  }
+  assert.throws(() => loadPolicy({ policyPath: repoRoot, gitRef: "HEAD" }), /file inside the repository/);
+  assert.throws(() => loadPolicy({ policyPath: path.join(repoRoot, ".github", "triage"), gitRef: "HEAD" }), /Expected a file blob/);
+  assert.throws(() => loadPolicy({ policyPath: path.join(repoRoot, "..", "outside.md"), gitRef: "HEAD" }), /file inside the repository/);
+  await assert.rejects(() => runFixtures({ "git-ref": "", validate: false }), /Invalid --git-ref/);
+
+  assert.deepEqual(parseRunnerCommand(`"/path/with spaces/node" '/tmp/my runner.js' --flag`), {
+    command: "/path/with spaces/node",
+    args: ["/tmp/my runner.js", "--flag"]
+  });
+  for (const badCmd of [
+    "node a.js; echo pwned",
+    "node a.js && id",
+    "node a.js | cat",
+    "node `id`",
+    'node "unterminated',
+    '""',
+    "''",
+    '"" --flag',
+    'node "foo\0bar"',
+    "node 'foo\nbar'",
+    "node foo\\\nbar",
+    "node foo\\\0bar"
+  ]) {
+    assert.throws(() => parseRunnerCommand(badCmd), /Invalid --runner command/);
+  }
+  await assert.rejects(() => invokeRunner({ prompt: "hi", runnerCmd: "node x.js; echo nope" }), /Invalid --runner command/);
+  await assert.rejects(() => invokeRunner({ prompt: "hi", runnerCmd: "" }), /Invalid --runner command/);
+  assert.throws(() => resolveRunnerCmd(""), /Invalid --runner command/);
+  assert.throws(() => resolveRunnerCmd(true), /Invalid --runner command/);
+
+  assert.throws(() => findCopilotBinary(""), /Invalid --copilot-bin/);
+  assert.throws(() => findCopilotBinary("   "), /Invalid --copilot-bin/);
+  assert.throws(() => findCopilotBinary(true), /Invalid --copilot-bin/);
+  assert.throws(() => findCopilotBinary("/tmp/definitely-missing-copilot-bin-xyz"), /not found/);
+  assert.throws(() => findCopilotBinary(os.tmpdir()), /not found/);
+
+  // Upfront --runner / --copilot-bin validation must not delete existing cached batch results
+  const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), "rsp-runner-failfast-"));
+  try {
+    fs.mkdirSync(path.join(tmpCache, "intake", "batches"), { recursive: true });
+    fs.mkdirSync(path.join(tmpCache, "results"), { recursive: true });
+    fs.writeFileSync(path.join(tmpCache, "intake", "manifest.json"), JSON.stringify({ issues: [] }));
+    fs.writeFileSync(path.join(tmpCache, "intake", "batches", "batch-001.json"), JSON.stringify({ batch_id: "batch-001", issues: [] }));
+    const cachedFile = path.join(tmpCache, "results", "eval-batch-001.json");
+    fs.writeFileSync(cachedFile, '{"keep":true}\n');
+    await assert.rejects(
+      () => runBatch({ "out-dir": tmpCache, runner: "node bad.js; id" }),
+      /Invalid --runner command/
+    );
+    assert.ok(fs.existsSync(cachedFile), "existing cached result must survive invalid --runner");
+
+    const prOut = path.join(tmpCache, "prs");
+    fs.mkdirSync(path.join(prOut, "intake", "prs"), { recursive: true });
+    fs.mkdirSync(path.join(prOut, "results"), { recursive: true });
+    fs.writeFileSync(path.join(prOut, "intake", "manifest.json"), JSON.stringify({ prs: [{ number: 1 }] }));
+    fs.writeFileSync(path.join(prOut, "intake", "prs", "pr-1.json"), JSON.stringify({ pr_number: 1, signals: {} }));
+    const cachedPrFile = path.join(prOut, "results", "eval-pr-1.json");
+    fs.writeFileSync(cachedPrFile, '{"keep":true}\n');
+    await assert.rejects(
+      () => runPrBatch({ "out-dir": prOut, "no-golden": true, "copilot-bin": true }),
+      /Invalid --copilot-bin/
+    );
+    await assert.rejects(
+      () => runPrBatch({ "out-dir": prOut, "no-golden": true, "copilot-bin": path.join(tmpCache, "missing-copilot") }),
+      /not found/
+    );
+    assert.ok(fs.existsSync(cachedPrFile), "existing cached PR result must survive invalid --copilot-bin");
+  } finally {
+    fs.rmSync(tmpCache, { recursive: true, force: true });
+  }
+
+  const badSuite = {
+    suite: "test",
+    cases: [
+      {
+        id: "../escape",
+        issue: { number: 1, title: "t", body: "b" },
+        expect: { readiness: "Ready for maintainer review" }
+      }
+    ]
+  };
+  assert.ok(validateFixtureSuite(badSuite).some((e) => /invalid id/.test(e)));
+
+  assert.equal(parseConcurrency("4"), 4);
+  for (const bad of ["0", "-1", "abc", "1.5", "11", true, ""]) {
+    assert.throws(() => parseConcurrency(bad), /Invalid --concurrency/);
+  }
+  assert.equal(parseTimeoutMs("30"), 30000);
+  for (const bad of ["0", "-5", "abc", true, ""]) {
+    assert.throws(() => parseTimeoutMs(bad), /Invalid --timeout-sec/);
+  }
+
+  // Detached runner children must be terminated when parent receives SIGINT (no orphans)
+  if (process.platform !== "win32") {
+    const tmpSig = fs.mkdtempSync(path.join(os.tmpdir(), "rsp-sigint-test-"));
+    let parent = null;
+    let childPid = null;
+    let childAlive = false;
+    try {
+      const pidFile = path.join(tmpSig, "child.pid");
+      const tmpPidFile = path.join(tmpSig, "child.pid.tmp");
+      const childScript = path.join(tmpSig, "sleep-runner.js");
+      fs.writeFileSync(
+        childScript,
+        `const fs = require("node:fs"); fs.writeFileSync(${JSON.stringify(tmpPidFile)}, String(process.pid)); fs.renameSync(${JSON.stringify(tmpPidFile)}, ${JSON.stringify(pidFile)}); setTimeout(() => {}, 30000);\n`
+      );
+      const policyRunnerPath = path.join(__dirname, "lib", "policy-runner.js");
+      parent = spawn(
+        process.execPath,
+        [
+          "-e",
+          `const { invokeRunner } = require(${JSON.stringify(policyRunnerPath)}); invokeRunner({ prompt: "x", runnerCmd: ${JSON.stringify(`${JSON.stringify(process.execPath)} ${JSON.stringify(childScript)}`)}, timeoutMs: 30000 }).catch(() => {});`
+        ],
+        { stdio: "ignore" }
+      );
+      const deadline = Date.now() + 5000;
+      while (!fs.existsSync(pidFile) && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.ok(fs.existsSync(pidFile), "child runner should have started");
+      const rawPid = fs.readFileSync(pidFile, "utf8").trim();
+      assert.match(rawPid, /^\d+$/, "pidfile must contain a positive integer");
+      childPid = Number(rawPid);
+      assert.ok(Number.isSafeInteger(childPid) && childPid > 0, "childPid must be a positive integer");
+      childAlive = true;
+
+      parent.kill("SIGINT");
+      await new Promise((r) => parent.once("close", r));
+      const exitDeadline = Date.now() + 3000;
+      while (Date.now() < exitDeadline) {
+        try {
+          process.kill(childPid, 0);
+          await new Promise((r) => setTimeout(r, 25));
+        } catch {
+          childAlive = false;
+          break;
+        }
+      }
+      assert.equal(childAlive, false, "detached runner child should exit on parent SIGINT");
+    } finally {
+      if (parent && parent.exitCode === null && parent.signalCode === null) {
+        try {
+          parent.kill("SIGKILL");
+        } catch {}
+      }
+      if (childAlive && Number.isSafeInteger(childPid) && childPid > 0) {
+        try {
+          process.kill(childPid, "SIGKILL");
+        } catch {}
+      }
+      fs.rmSync(tmpSig, { recursive: true, force: true });
+    }
+  }
+});
+
+test("grader flags unresolved 'valid bug' and 'supported interaction', and pr-eval fixes kind_hint, checks pagination, and missing golden counts", () => {
+  const { buildPrSignals } = require("../.github/triage/pr-signals.js");
+
+  const unresolvedLeak = checkInvariants({
+    comment:
+      "**Ready for maintainer review — recommended handling: Contribution-dependent.** This looks like a valid bug on a supported interaction.",
+    digest:
+      "# Triage digest\n- Observed behavior: click fails.\n- Expected behavior: click works.\n- Support evidence: unresolved\n- Recommended handling: Contribution-dependent.",
+    set_issue_type: null,
+    add_labels: [],
+    support_evidence: "unresolved"
+  });
+  assert.equal(unresolvedLeak.pass, false);
+  assert.ok(unresolvedLeak.failures.some((f) => f.includes("valid bug")));
+  assert.ok(unresolvedLeak.failures.some((f) => f.includes("supported interaction")));
+
+  // fetchPrePrLinkedItems sets kind_hint so buildPrSignals recognizes linked_issue
+  const mockApi = (endpoint) => {
+    if (endpoint === "repos/adobe/react-spectrum/issues/42") {
+      return { title: "Bug report", body: "details", user: { login: "alice" }, labels: [{ name: "bug" }] };
+    }
+    if (endpoint.startsWith("repos/adobe/react-spectrum/issues/42/comments")) {
+      return [];
+    }
+    throw new Error(`unexpected endpoint: ${endpoint}`);
+  };
+  const { resolvedLinked } = fetchPrePrLinkedItems(
+    "Fixes #42",
+    "adobe/react-spectrum",
+    99,
+    "2026-04-01T00:00:00Z",
+    mockApi
+  );
+  assert.equal(resolvedLinked[0].kind_hint, "issue");
+  const signals = buildPrSignals({
+    repo: "adobe/react-spectrum",
+    pr: { number: 99, title: "Fix #42", body: "Fixes #42", user: { login: "bob" }, draft: false },
+    files: [],
+    reviews: [],
+    comments: [],
+    checkRuns: [],
+    combinedStatus: { statuses: [] },
+    rawDiff: "",
+    linkedItemsOverride: resolvedLinked
+  });
+  assert.equal(signals.linked_issue_status, "confirmed_issue");
+  assert.throws(
+    () => fetchPrePrLinkedItems("Fixes #42", "bad/repo?x=1", 99, "2026-04-01T00:00:00Z", mockApi),
+    /Invalid repository/
+  );
+
+  // fetchPrePrLinkedItems preserves kind_hint: "pull_request" for /pull/ URLs on API failure
+  const { resolvedLinked: prOnlyLinked } = fetchPrePrLinkedItems(
+    "Related to https://github.com/adobe/react-spectrum/pull/1234",
+    "adobe/react-spectrum",
+    99,
+    "2026-04-01T00:00:00Z",
+    () => {
+      throw new Error("transient failure");
+    }
+  );
+  assert.equal(prOnlyLinked[0].kind_hint, "pull_request");
+  const prOnlySignals = buildPrSignals({
+    repo: "adobe/react-spectrum",
+    pr: {
+      number: 99,
+      title: "Follow-up",
+      body: "Related to https://github.com/adobe/react-spectrum/pull/1234",
+      user: { login: "bob" },
+      draft: false
+    },
+    files: [],
+    reviews: [],
+    comments: [],
+    checkRuns: [],
+    combinedStatus: { statuses: [] },
+    rawDiff: "",
+    linkedItemsOverride: prOnlyLinked
+  });
+  assert.equal(prOnlySignals.linked_issue_status, "pr_only");
+
+  // fetchCommitChecks paginates check-runs & status and reports combinedStatus truncation
+  const checkApi = (endpoint) => {
+    if (endpoint.includes("/check-runs?") && endpoint.includes("&page=1")) {
+      return { total_count: 102, check_runs: Array.from({ length: 100 }, (_, i) => ({ name: `cr-${i}` })) };
+    }
+    if (endpoint.includes("/check-runs?") && endpoint.includes("&page=2")) {
+      return { total_count: 102, check_runs: [{ name: "cr-100" }, { name: "cr-101" }] };
+    }
+    if (endpoint.includes("/status?")) {
+      return {
+        state: "success",
+        total_count: 350,
+        statuses: Array.from({ length: 100 }, (_, i) => ({ context: `st-${i}`, state: "success" }))
+      };
+    }
+    throw new Error(`unexpected endpoint: ${endpoint}`);
+  };
+  const checks = fetchCommitChecks("adobe/react-spectrum", "abc123", checkApi);
+  assert.equal(checks.checkRuns.length, 102);
+  assert.equal(checks.combinedStatus.statuses.length, 300);
+  assert.equal(checks.checksTruncated, true);
+
+  // summarizePrBatch counts missing golden PRs in golden_total, golden_fail, and split totals
+  const manifest = {
+    source_repo: "adobe/react-spectrum",
+    snapshot_date: "2026-04-01",
+    prs: [{ number: 500, title: "Missing PR", html_url: "https://github.com/adobe/react-spectrum/pull/500" }]
+  };
+  const goldenMap = new Map([
+    [500, { split: "holdout", outcome: ["Needs author action"], gate: [2], add_labels: null, note: "" }]
+  ]);
+  const summary = summarizePrBatch(manifest, new Map(), goldenMap);
+  assert.equal(summary.counts.missing, 1);
+  assert.equal(summary.counts.golden_total, 1);
+  assert.equal(summary.counts.golden_fail, 1);
+  assert.equal(summary.counts.golden_splits.holdout.total, 1);
+  assert.equal(summary.counts.golden_splits.holdout.fail, 1);
 });

@@ -2,9 +2,9 @@
 
 const crypto = require("node:crypto");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
+const { validateRepoSlug } = require("../../.github/triage/pr-signals.js");
 const {
   REPO_ROOT,
   DEFAULT_POLICY_PATH,
@@ -14,7 +14,8 @@ const {
   buildFixturePrompt,
   findCopilotBinary,
   invokeRunner,
-  loadPolicy
+  loadPolicy,
+  parseRunnerCommand
 } = require("./policy-runner.js");
 const {
   VALID_DISPOSITIONS,
@@ -33,13 +34,53 @@ const CASES_DIR = path.join(__dirname, "../cases");
 const DEFAULT_FIXTURES_PATH = path.join(CASES_DIR, "sheet-fixtures.json");
 const DEFAULT_GOLDEN_PATH = path.join(CASES_DIR, "golden-decisions.json");
 const DEFAULT_SOURCE_REPO = "adobe/react-spectrum";
-const DEFAULT_OUT_DIR = path.join(os.tmpdir(), "rsp-issue-eval");
+const DEFAULT_OUT_DIR = path.join(REPO_ROOT, ".eval-cache", "issues");
 const DEFAULT_MONTHS = 6;
 const DEFAULT_LIMIT = 25;
 const DEFAULT_MAX_CAP = 500;
 const DEFAULT_CONCURRENCY = 3;
+const MAX_CONCURRENCY = 10;
 const MAX_BODY_CHARS = 20000;
 const VALID_GOLDEN_SPLITS = new Set(["dev", "holdout"]);
+const FIXTURE_ID_RE = /^[A-Za-z0-9._-]+$/;
+
+function parseConcurrency(raw, defaultValue = DEFAULT_CONCURRENCY, max = MAX_CONCURRENCY) {
+  if (raw === undefined || raw === null) return defaultValue;
+  if (
+    typeof raw === "boolean" ||
+    (typeof raw !== "number" && typeof raw !== "string") ||
+    (typeof raw === "string" && !raw.trim())
+  ) {
+    throw new Error(`Invalid --concurrency "${raw}" (expected integer 1..${max}).`);
+  }
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > max) {
+    throw new Error(`Invalid --concurrency "${raw}" (expected integer 1..${max}).`);
+  }
+  return n;
+}
+
+function parseTimeoutMs(raw, defaultSec = 180) {
+  if (raw === undefined || raw === null) return defaultSec * 1000;
+  if (
+    typeof raw === "boolean" ||
+    (typeof raw !== "number" && typeof raw !== "string") ||
+    (typeof raw === "string" && !raw.trim())
+  ) {
+    throw new Error(`Invalid --timeout-sec "${raw}" (expected a positive number).`);
+  }
+  const sec = Number(raw);
+  if (!Number.isFinite(sec) || sec <= 0) {
+    throw new Error(`Invalid --timeout-sec "${raw}" (expected a positive number).`);
+  }
+  return sec * 1000;
+}
+
+function resolveRunnerCmd(raw) {
+  if (raw === undefined || raw === null) return null;
+  parseRunnerCommand(raw);
+  return raw;
+}
 
 function sha256(text) {
   return crypto.createHash("sha256").update(String(text)).digest("hex");
@@ -55,9 +96,12 @@ function validateFixtureSuite(suite) {
   const seen = new Set();
   for (const c of suite.cases) {
     const prefix = `Case "${c && c.id ? c.id : "(missing id)"}"`;
-    if (!c || !c.id) {
+    if (!c || typeof c.id !== "string" || !c.id) {
       errors.push("Case missing id");
       continue;
+    }
+    if (!FIXTURE_ID_RE.test(c.id) || c.id === "." || c.id === "..") {
+      errors.push(`${prefix}: invalid id (allowed characters: A-Z, a-z, 0-9, ., _, -)`);
     }
     if (seen.has(c.id)) errors.push(`${prefix}: duplicate id`);
     seen.add(c.id);
@@ -308,24 +352,22 @@ function chunkIntoBatches(freshIssues, { sourceRepo, snapshotDate, batchSize = 1
 }
 
 function fetchRawIssuesViaGh({ sourceRepo, cutoffDate, issueNumbers = [] }) {
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(sourceRepo)) {
-    throw new Error(`Invalid source repository "${sourceRepo}".`);
-  }
+  const validRepo = validateRepoSlug(sourceRepo);
   if (issueNumbers.length > 0) {
     const fetched = [];
     for (const num of issueNumbers) {
-      const stdout = execFileSync("gh", ["api", "--method", "GET", `repos/${sourceRepo}/issues/${num}`], {
+      const stdout = execFileSync("gh", ["api", "--method", "GET", `repos/${validRepo}/issues/${num}`], {
         encoding: "utf8",
         maxBuffer: 20 * 1024 * 1024
       });
       const item = JSON.parse(stdout);
-      if (item.pull_request) throw new Error(`${sourceRepo}#${num} is a pull request, not an issue.`);
+      if (item.pull_request) throw new Error(`${validRepo}#${num} is a pull request, not an issue.`);
       fetched.push(item);
     }
     return fetched;
   }
 
-  const endpoint = `repos/${sourceRepo}/issues?state=all&sort=created&direction=desc&per_page=100&since=${encodeURIComponent(cutoffDate.toISOString())}`;
+  const endpoint = `repos/${validRepo}/issues?state=all&sort=created&direction=desc&per_page=100&since=${encodeURIComponent(cutoffDate.toISOString())}`;
   const stdout = execFileSync("gh", ["api", "--paginate", "--slurp", "--method", "GET", endpoint], {
     encoding: "utf8",
     maxBuffer: 50 * 1024 * 1024
@@ -488,18 +530,30 @@ async function runFixtures(opts) {
     return;
   }
 
-  const runs = opts.runs !== undefined ? Number(opts.runs) : 1;
-  const timeoutMs = (opts["timeout-sec"] !== undefined ? Number(opts["timeout-sec"]) : 180) * 1000;
+  const runsRaw = opts.runs;
+  if (
+    runsRaw !== undefined &&
+    (typeof runsRaw === "boolean" || (typeof runsRaw === "string" && !runsRaw.trim()))
+  ) {
+    throw new Error("--runs must be a positive integer.");
+  }
+  const runs = runsRaw !== undefined ? Number(runsRaw) : 1;
   if (!Number.isInteger(runs) || runs < 1) throw new Error("--runs must be a positive integer.");
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("--timeout-sec must be positive.");
+  const timeoutMs = parseTimeoutMs(opts["timeout-sec"], 180);
+  const runnerCmd = resolveRunnerCmd(opts.runner);
+  const gitRef = opts["git-ref"] !== undefined ? opts["git-ref"] : null;
 
-  const policyText = loadPolicy({ policyPath, gitRef: opts["git-ref"] || null });
+  const policyText = loadPolicy({ policyPath, gitRef });
 
   if (opts["dump-prompts"]) {
     const dir = path.resolve(opts["dump-prompts"]);
     fs.mkdirSync(dir, { recursive: true });
     for (const fixture of cases) {
-      fs.writeFileSync(path.join(dir, `${fixture.id}.prompt.txt`), buildFixturePrompt(policyText, fixture) + "\n");
+      const outPath = path.resolve(dir, `${fixture.id}.prompt.txt`);
+      if (!outPath.startsWith(`${dir}${path.sep}`)) {
+        throw new Error(`Refusing to write prompt outside target directory for case "${fixture.id}".`);
+      }
+      fs.writeFileSync(outPath, buildFixturePrompt(policyText, fixture) + "\n");
     }
     console.log(`Wrote ${cases.length} prompt(s) to ${dir}`);
     return;
@@ -507,7 +561,7 @@ async function runFixtures(opts) {
 
   const report = {
     suite: suite.suite,
-    policy_source: opts["git-ref"] ? `${opts["git-ref"]}:${path.relative(REPO_ROOT, policyPath)}` : policyPath,
+    policy_source: gitRef !== null ? `${gitRef}:${path.relative(REPO_ROOT, policyPath)}` : policyPath,
     runs_per_case: runs,
     results: []
   };
@@ -530,15 +584,16 @@ async function runFixtures(opts) {
         });
       }
     }
-  } else if (opts.run || opts.runner) {
-    const copilotBin = opts.runner ? null : findCopilotBinary(opts["copilot-bin"] || null);
+  } else if (opts.run || runnerCmd) {
+    const explicitCopilotBin = opts["copilot-bin"] !== undefined ? opts["copilot-bin"] : null;
+    const copilotBin = runnerCmd ? null : findCopilotBinary(explicitCopilotBin);
     for (const fixture of cases) {
       const prompt = buildFixturePrompt(policyText, fixture);
       for (let run = 1; run <= runs; run += 1) {
         try {
           const output = await invokeRunner({
             prompt,
-            runnerCmd: opts.runner || null,
+            runnerCmd,
             copilotBin,
             model: opts.model || DEFAULT_MODEL,
             reasoningEffort: opts["reasoning-effort"] || DEFAULT_REASONING_EFFORT,
@@ -576,12 +631,18 @@ async function runBatch(opts) {
   const batchesDir = path.join(outDir, "intake", "batches");
   const resultsDir = path.join(outDir, "results");
   const force = Boolean(opts.force);
-  const concurrency = Math.max(1, Math.min(10, Number(opts.concurrency || DEFAULT_CONCURRENCY)));
+  const concurrency = parseConcurrency(opts.concurrency, DEFAULT_CONCURRENCY);
   const model = opts.model || DEFAULT_MODEL;
   const reasoningEffort = opts["reasoning-effort"] || DEFAULT_REASONING_EFFORT;
-  const runnerCmd = opts.runner || null;
-  const copilotBin = runnerCmd ? null : findCopilotBinary(opts["copilot-bin"] || null);
-  const timeoutMs = (opts["timeout-sec"] !== undefined ? Number(opts["timeout-sec"]) : 180) * 1000;
+  const runnerCmd = resolveRunnerCmd(opts.runner);
+  const explicitCopilotBin = opts["copilot-bin"] !== undefined ? opts["copilot-bin"] : null;
+  const copilotBin = runnerCmd ? null : findCopilotBinary(explicitCopilotBin);
+  const timeoutMs = parseTimeoutMs(opts["timeout-sec"], 180);
+  const gitRef = opts["git-ref"] !== undefined ? opts["git-ref"] : null;
+  const policyText = loadPolicy({
+    policyPath: opts.policy ? path.resolve(opts.policy) : DEFAULT_POLICY_PATH,
+    gitRef
+  });
 
   const hasSnapshot =
     fs.existsSync(batchesDir) &&
@@ -611,11 +672,6 @@ async function runBatch(opts) {
   } else {
     console.error(`Reusing existing snapshot in ${outDir} (pass --force to refetch/overwrite).`);
   }
-
-  const policyText = loadPolicy({
-    policyPath: opts.policy ? path.resolve(opts.policy) : DEFAULT_POLICY_PATH,
-    gitRef: opts["git-ref"] || null
-  });
 
   fs.mkdirSync(resultsDir, { recursive: true });
   const batchFiles = fs.readdirSync(batchesDir).filter((f) => /^batch-\d+\.json$/i.test(f)).sort();
@@ -699,8 +755,11 @@ module.exports = {
   loadBatchResults,
   loadFixtures,
   loadGoldenDecisions,
+  parseConcurrency,
   parseIssueNumbers,
+  parseTimeoutMs,
   regradeBatch,
+  resolveRunnerCmd,
   runBatch,
   runFixtures,
   setGoldenDecision,

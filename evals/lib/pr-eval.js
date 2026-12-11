@@ -9,11 +9,12 @@ const {
   DEFAULT_PR_POLICY_PATH,
   DEFAULT_REASONING_EFFORT,
   REPO_ROOT,
+  findCopilotBinary,
   invokeRunner,
   loadPolicy
 } = require("./policy-runner.js");
 const { MAX_DIGEST_WORDS, countWords, normalizeLabels } = require("./grader.js");
-const { buildCacheMeta, parseIssueNumbers } = require("./runner.js");
+const { buildCacheMeta, parseConcurrency, parseIssueNumbers, parseTimeoutMs, resolveRunnerCmd } = require("./runner.js");
 const prSignalsLib = require("../../.github/triage/pr-signals.js");
 
 function readJson(filePath) {
@@ -26,9 +27,10 @@ function writeJson(filePath, value) {
 }
 
 const DEFAULT_PR_GOLDEN_PATH = path.join(REPO_ROOT, "evals", "cases", "pr-golden-decisions.json");
-const DEFAULT_PR_OUT_DIR = "/tmp/rsp-pr-eval";
+const DEFAULT_PR_OUT_DIR = path.join(REPO_ROOT, ".eval-cache", "prs");
 const DEFAULT_SOURCE_REPO = "adobe/react-spectrum";
 const MAX_FILE_PAGES = 3;
+const MAX_CHECK_PAGES = 3;
 const MAX_LINKED_ITEMS = 2;
 const MAX_LINKED_COMMENTS = 20;
 const MAX_DIFF_PROMPT_CHARS = 24000;
@@ -55,7 +57,7 @@ const RAW_SIGNAL_TOKENS = [
 ];
 
 function ghApiJson(endpoint) {
-  const out = execFileSync("gh", ["api", endpoint], {
+  const out = execFileSync("gh", ["api", "--method", "GET", endpoint], {
     encoding: "utf8",
     maxBuffer: 25 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"]
@@ -64,7 +66,7 @@ function ghApiJson(endpoint) {
 }
 
 function ghApiRaw(endpoint, acceptHeader) {
-  return execFileSync("gh", ["api", "-H", `Accept: ${acceptHeader}`, endpoint], {
+  return execFileSync("gh", ["api", "--method", "GET", "-H", `Accept: ${acceptHeader}`, endpoint], {
     encoding: "utf8",
     maxBuffer: 25 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"]
@@ -145,11 +147,12 @@ function loadPrGoldenDecisions(goldenPath = null) {
   return { path: resolved, map: validatePrGoldenDecisions(readJson(resolved)) };
 }
 
-function fetchPrePrLinkedItems(prBody, sourceRepo, prNumber, prCreatedAt) {
+function fetchPrePrLinkedItems(prBody, sourceRepo, prNumber, prCreatedAt, apiGet = ghApiJson) {
+  const validRepo = prSignalsLib.validateRepoSlug(sourceRepo);
   const cutoffMs = prCreatedAt ? Date.parse(prCreatedAt) : Infinity;
-  const eligibleRepos = new Set([String(sourceRepo || "").toLowerCase(), "adobe/react-spectrum"]);
+  const eligibleRepos = new Set([validRepo.toLowerCase(), "adobe/react-spectrum"]);
   const parsed = prSignalsLib
-    .parseLinkedItems(prBody || "", sourceRepo, prNumber)
+    .parseLinkedItems(prBody || "", validRepo, prNumber)
     .filter((item) => eligibleRepos.has(String(item.repo || "").toLowerCase()))
     .sort((a, b) => Number(b.is_closing) - Number(a.is_closing))
     .slice(0, MAX_LINKED_ITEMS);
@@ -159,13 +162,14 @@ function fetchPrePrLinkedItems(prBody, sourceRepo, prNumber, prCreatedAt) {
 
   for (const item of parsed) {
     try {
-      const issue = ghApiJson(`repos/${item.repo}/issues/${item.number}`);
+      const itemRepo = prSignalsLib.validateRepoSlug(item.repo);
+      const issue = apiGet(`repos/${itemRepo}/issues/${item.number}`);
       const kind = issue && issue.pull_request ? "pull_request" : "issue";
-      resolvedLinked.push({ ...item, kind });
+      resolvedLinked.push({ ...item, kind_hint: kind });
 
       let rawComments = [];
       try {
-        const fetched = ghApiJson(`repos/${item.repo}/issues/${item.number}/comments?per_page=100`);
+        const fetched = apiGet(`repos/${itemRepo}/issues/${item.number}/comments?per_page=100`);
         if (Array.isArray(fetched)) rawComments = fetched;
       } catch {
         // Keep item metadata even if comments fail to fetch.
@@ -183,7 +187,7 @@ function fetchPrePrLinkedItems(prBody, sourceRepo, prNumber, prCreatedAt) {
         }));
 
       linkedContexts.push({
-        repo: item.repo,
+        repo: itemRepo,
         number: item.number,
         kind,
         is_closing: Boolean(item.is_closing),
@@ -197,28 +201,57 @@ function fetchPrePrLinkedItems(prBody, sourceRepo, prNumber, prCreatedAt) {
         pre_pr_comments: prePrComments
       });
     } catch {
-      resolvedLinked.push({ ...item, kind: "unverified" });
+      resolvedLinked.push({ ...item, kind_hint: item.kind_hint || "unknown" });
     }
   }
 
   return { resolvedLinked, linkedContexts };
 }
 
-function fetchCommitChecks(repo, headSha) {
+function fetchCommitChecks(repo, headSha, apiGet = ghApiJson) {
+  const validRepo = prSignalsLib.validateRepoSlug(repo);
   if (!headSha) return { checkRuns: [], combinedStatus: null, checksTruncated: false, checksError: null };
-  let checkRuns = [];
+  const checkRuns = [];
   let checksTruncated = false;
   let checksError = null;
   try {
-    const res = ghApiJson(`repos/${repo}/commits/${headSha}/check-runs?per_page=100`);
-    checkRuns = Array.isArray(res.check_runs) ? res.check_runs : [];
-    if (Number(res.total_count || 0) > checkRuns.length) checksTruncated = true;
+    for (let page = 1; page <= MAX_CHECK_PAGES; page += 1) {
+      const res = apiGet(
+        `repos/${validRepo}/commits/${encodeURIComponent(headSha)}/check-runs?per_page=100&page=${page}`
+      );
+      const batch = Array.isArray(res && res.check_runs) ? res.check_runs : [];
+      checkRuns.push(...batch);
+      const total = res && typeof res.total_count === "number" ? res.total_count : null;
+      if (total !== null && checkRuns.length >= total) break;
+      if (batch.length < 100) {
+        if (total !== null && checkRuns.length < total) checksTruncated = true;
+        break;
+      }
+      if (page === MAX_CHECK_PAGES) checksTruncated = true;
+    }
   } catch (err) {
     checksError = err && err.message ? err.message.split("\n")[0] : "check-runs API unavailable";
   }
   let combinedStatus = null;
   try {
-    combinedStatus = ghApiJson(`repos/${repo}/commits/${headSha}/status?per_page=100`);
+    const statuses = [];
+    for (let page = 1; page <= MAX_CHECK_PAGES; page += 1) {
+      const res = apiGet(
+        `repos/${validRepo}/commits/${encodeURIComponent(headSha)}/status?per_page=100&page=${page}`
+      );
+      if (!combinedStatus && res && typeof res === "object") {
+        combinedStatus = { ...res, statuses };
+      }
+      const batch = Array.isArray(res && res.statuses) ? res.statuses : [];
+      statuses.push(...batch);
+      const total = res && typeof res.total_count === "number" ? res.total_count : null;
+      if (total !== null && statuses.length >= total) break;
+      if (batch.length < 100) {
+        if (total !== null && statuses.length < total) checksTruncated = true;
+        break;
+      }
+      if (page === MAX_CHECK_PAGES) checksTruncated = true;
+    }
   } catch (err) {
     const msg = err && err.message ? err.message.split("\n")[0] : "commit status API unavailable";
     checksError = checksError ? `${checksError}; ${msg}` : msg;
@@ -236,14 +269,16 @@ function truncateDiff(rawDiff, maxChars = MAX_DIFF_PROMPT_CHARS) {
 }
 
 function fetchPrFreshIntake({ sourceRepo, prNumber }) {
-  const pr = ghApiJson(`repos/${sourceRepo}/pulls/${prNumber}`);
+  const validRepo = prSignalsLib.validateRepoSlug(sourceRepo);
+  const validPrNumber = prSignalsLib.validatePrNumber(prNumber);
+  const pr = ghApiJson(`repos/${validRepo}/pulls/${validPrNumber}`);
 
   const files = [];
   let filesTruncated = false;
   let filesError = null;
   try {
     for (let page = 1; page <= MAX_FILE_PAGES; page += 1) {
-      const batch = ghApiJson(`repos/${sourceRepo}/pulls/${prNumber}/files?per_page=100&page=${page}`);
+      const batch = ghApiJson(`repos/${validRepo}/pulls/${validPrNumber}/files?per_page=100&page=${page}`);
       if (!Array.isArray(batch)) break;
       files.push(...batch);
       if (batch.length < 100) break;
@@ -258,17 +293,17 @@ function fetchPrFreshIntake({ sourceRepo, prNumber }) {
   let rawDiff = null;
   let diffError = null;
   try {
-    rawDiff = ghApiRaw(`repos/${sourceRepo}/pulls/${prNumber}`, "application/vnd.github.v3.diff");
+    rawDiff = ghApiRaw(`repos/${validRepo}/pulls/${validPrNumber}`, "application/vnd.github.v3.diff");
   } catch (err) {
     diffError = err && err.message ? err.message.split("\n")[0] : "diff API unavailable";
   }
 
   const headSha = pr.head && pr.head.sha;
-  const { checkRuns, combinedStatus, checksTruncated, checksError } = fetchCommitChecks(sourceRepo, headSha);
+  const { checkRuns, combinedStatus, checksTruncated, checksError } = fetchCommitChecks(validRepo, headSha);
   const { resolvedLinked, linkedContexts } = fetchPrePrLinkedItems(
     pr.body || "",
-    sourceRepo,
-    prNumber,
+    validRepo,
+    validPrNumber,
     pr.created_at
   );
 
@@ -539,6 +574,21 @@ function summarizePrBatch(manifest, resultsByPr, goldenMap = new Map()) {
     const expected = goldenMap.get(pr.number) || null;
     if (!raw) {
       counts.missing += 1;
+      let golden = null;
+      if (expected) {
+        counts.golden_total += 1;
+        counts.golden_fail += 1;
+        const bucket = counts.golden_splits[expected.split || "unassigned"];
+        bucket.total += 1;
+        bucket.fail += 1;
+        golden = {
+          status: "missing",
+          failures: ["Missing PR evaluation output."],
+          note: expected.note,
+          split: expected.split,
+          expected_gate: expected.gate
+        };
+      }
       rows.push({
         number: pr.number,
         title: pr.title,
@@ -547,9 +597,7 @@ function summarizePrBatch(manifest, resultsByPr, goldenMap = new Map()) {
         parsed: {},
         failures: ["Missing PR evaluation output."],
         warnings: [],
-        golden: expected
-          ? { status: "missing", failures: ["Missing PR evaluation output."], note: expected.note, split: expected.split, expected_gate: expected.gate }
-          : null
+        golden
       });
       continue;
     }
@@ -662,7 +710,7 @@ function ensurePrSnapshot(opts, outDir, goldenMap) {
     return readJson(manifestPath);
   }
 
-  const sourceRepo = opts["source-repo"] || DEFAULT_SOURCE_REPO;
+  const sourceRepo = prSignalsLib.validateRepoSlug(opts["source-repo"] || DEFAULT_SOURCE_REPO);
   const prNums = opts["pr-numbers"]
     ? parseIssueNumbers(opts["pr-numbers"])
     : Array.from(goldenMap.keys()).sort((a, b) => a - b);
@@ -709,16 +757,17 @@ function loadSavedPrResults(outDir) {
 async function runPrBatch(opts) {
   const outDir = path.resolve(opts["out-dir"] || DEFAULT_PR_OUT_DIR);
   const golden = opts["no-golden"] ? { path: null, map: new Map() } : loadPrGoldenDecisions(opts.golden);
-  const manifest = ensurePrSnapshot(opts, outDir, golden.map);
-
   const policyPath = opts.policy ? path.resolve(opts.policy) : DEFAULT_PR_POLICY_PATH;
-  const policyText = loadPolicy({ policyPath, gitRef: opts["git-ref"] || null });
+  const gitRef = opts["git-ref"] !== undefined ? opts["git-ref"] : null;
+  const policyText = loadPolicy({ policyPath, gitRef });
   const model = opts.model || DEFAULT_MODEL;
   const reasoningEffort = opts["reasoning-effort"] || DEFAULT_REASONING_EFFORT;
-  const runnerCmd = opts.runner || null;
-  const copilotBin = opts["copilot-bin"] || null;
-  const timeoutMs = Number(opts["timeout-sec"] || 180) * 1000;
-  const concurrency = Math.max(1, Number(opts.concurrency || 3));
+  const runnerCmd = resolveRunnerCmd(opts.runner);
+  const explicitCopilotBin = opts["copilot-bin"] !== undefined ? opts["copilot-bin"] : null;
+  const copilotBin = runnerCmd ? null : findCopilotBinary(explicitCopilotBin);
+  const timeoutMs = parseTimeoutMs(opts["timeout-sec"], 180);
+  const concurrency = parseConcurrency(opts.concurrency, 3);
+  const manifest = ensurePrSnapshot(opts, outDir, golden.map);
 
   const resultsDir = path.join(outDir, "results");
   fs.mkdirSync(resultsDir, { recursive: true });
@@ -820,6 +869,8 @@ module.exports = {
   buildPrPrompt,
   checkPrInvariants,
   extractPrOutcome,
+  fetchCommitChecks,
+  fetchPrePrLinkedItems,
   gradePrExpectation,
   loadPrGoldenDecisions,
   regradePrBatch,

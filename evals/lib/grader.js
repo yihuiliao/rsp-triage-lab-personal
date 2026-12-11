@@ -60,7 +60,7 @@ function extractReadiness(comment) {
 function extractDisposition(comment) {
   if (typeof comment !== "string") return null;
   const directed = comment.match(
-    /(?:recommended|suggested)\s+(?:handling|disposition)\s*:\s*\*{0,2}(Team investment candidate|Contribution-dependent|Not planned \(non-goal\)|Not planned|Maintainer decision needed)\*{0,2}/i
+    /(?:recommended|suggested)\s+(?:handling|disposition)\*{0,2}\s*:\*{0,2}\s*\*{0,2}(Team investment candidate|Contribution-dependent|Not planned \(non-goal\)|Not planned|Maintainer decision needed)\*{0,2}/i
   );
   if (directed) return normalizeDisposition(directed[1]);
 
@@ -139,7 +139,24 @@ function checkInvariants(result, { checkFreshIntakeLeak = false } = {}) {
   const { comment, digest, digestSupportEvidence, parsed } = parseOutput(result);
   const { readiness, disposition, support_evidence: supportEvidence, set_issue_type: issueType, add_labels: addLabels, digest_words: digestWords } = parsed;
 
-  if (!comment.trim()) failures.push("Comment is empty.");
+  if (!comment.trim()) {
+    failures.push("Comment is empty.");
+  } else {
+    const paragraphs = comment
+      .trim()
+      .split(/\r?\n\s*\r?\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (paragraphs.length < 2) {
+      failures.push("Comment collapses into a single paragraph; separate header, summary, and Next action with blank lines.");
+    }
+    const inlineSection = paragraphs.some((p) =>
+      /\S[\s\S]*\b(?:Unresolved decision|Next action)\*{0,2}\s*:/i.test(p.replace(/^\*{0,2}(?:Unresolved decision|Next action)\*{0,2}\s*:/i, ""))
+    );
+    if (inlineSection) {
+      failures.push("Comment places Unresolved decision or Next action inline instead of in its own paragraph.");
+    }
+  }
   if (!readiness || !VALID_READINESS.has(readiness)) {
     failures.push(`Missing or invalid readiness in comment (got ${JSON.stringify(readiness)}).`);
   }

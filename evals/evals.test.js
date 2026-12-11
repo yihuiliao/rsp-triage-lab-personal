@@ -34,6 +34,16 @@ const {
   validateGoldenDecisions
 } = require("./lib/runner.js");
 
+const {
+  checkPrInvariants,
+  extractPrOutcome,
+  loadPrGoldenDecisions,
+  renderPrMarkdownReport,
+  runPrBatch,
+  summarizePrBatch,
+  validatePrGoldenDecisions
+} = require("./lib/pr-eval.js");
+
 const RUN_CLI = path.join(__dirname, "run.js");
 const suite = loadFixtures();
 const byId = new Map(suite.cases.map((c) => [c.id, c]));
@@ -119,6 +129,7 @@ test("extractDisposition accepts Recommended handling and legacy disposition wor
   for (const label of ["Recommended handling", "Suggested disposition", "Recommended disposition"]) {
     assert.equal(extractDisposition(`${label}: Not planned.`), "Not planned (non-goal)");
     assert.equal(extractDisposition(`${label}: Team investment candidate.`), "Team investment candidate");
+    assert.equal(extractDisposition(`**${label}:** Maintainer decision needed.`), "Maintainer decision needed");
   }
 });
 
@@ -132,7 +143,7 @@ test("loadPolicy bundles companion modules for issues.md only and handles histor
   assert.doesNotMatch(oldPolicy, /Companion policy module:/);
 
   const prompt = buildFixturePrompt(livePolicy, byId.get("sheet-mouse-drag-unresolved"));
-  assert.match(prompt, /Recommended handling: <recommendation>/);
+  assert.match(prompt, /Recommended handling\*{0,2}:\*{0,2} <recommendation>/);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rsp-policy-test-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -144,17 +155,32 @@ test("loadPolicy bundles companion modules for issues.md only and handles histor
   assert.equal(loadPolicy({ policyPath: path.join(dir, "custom.md") }), "# Custom\n");
 });
 
-test("checkInvariants enforces label hygiene, digest cap, and evidence-gate rules", () => {
+test("checkInvariants enforces label hygiene, digest cap, paragraph formatting, and evidence-gate rules", () => {
   const bad = checkInvariants({
-    comment: "Needs author information. Recommended handling: Maintainer decision needed.",
+    comment: "Needs author information. Recommended handling: Maintainer decision needed. Next action: share a repro.",
     digest: "word ".repeat(360),
     set_issue_type: "Bug",
     add_labels: ["bug"]
   });
   assert.equal(bad.pass, false);
+  assert.ok(bad.failures.some((f) => /single paragraph/.test(f)));
+  assert.ok(bad.failures.some((f) => /inline instead of in its own paragraph/.test(f)));
   assert.ok(bad.failures.some((f) => /waiting for author/.test(f)));
   assert.ok(bad.failures.some((f) => /Unexpected add_labels/.test(f)));
   assert.ok(bad.failures.some((f) => /350-word limit/.test(f)));
+
+  const good = checkInvariants({
+    comment: [
+      "**Ready for maintainer review** (Sheet). **Recommended handling:** Maintainer decision needed.",
+      "The reporter says mouse dragging does nothing on the Sheet handle.",
+      "**Unresolved decision:** should mouse dragging a Sheet handle be supported?",
+      "**Next action:** confirm intended mouse-drag scope."
+    ].join("\n\n"),
+    digest: "Observed behavior: Mouse drag does nothing.\nExpected behavior: Resizes sheet.\nSupport evidence: unresolved.",
+    set_issue_type: null,
+    add_labels: []
+  });
+  assert.equal(good.pass, true, good.failures.join("; "));
 });
 
 test("golden decisions load, grade dev/holdout splits, render report, and update via setGoldenDecision", (t) => {
@@ -176,8 +202,8 @@ test("golden decisions load, grade dev/holdout splits, render report, and update
     ]
   };
   const results = new Map([
-    [1, { comment: "Ready for maintainer review. Recommended handling: Team investment candidate.", digest: "Bug.", set_issue_type: "Bug", add_labels: [] }],
-    [2, { comment: "Ready for maintainer review. Recommended handling: Contribution-dependent.", digest: "Contrib.", set_issue_type: "Bug", add_labels: [] }]
+    [1, { comment: "Ready for maintainer review. Recommended handling: Team investment candidate.\n\nActive package regression.", digest: "Bug.", set_issue_type: "Bug", add_labels: [] }],
+    [2, { comment: "Ready for maintainer review. Recommended handling: Contribution-dependent.\n\nWorkaround available.", digest: "Contrib.", set_issue_type: "Bug", add_labels: [] }]
   ]);
   const summary = summarizeBatch(manifest, results, [], golden);
   assert.equal(summary.counts.golden_pass, 1);
@@ -284,7 +310,7 @@ test("batch cache invalidates on policy/model changes and never scores stale cac
     `const fs = require("node:fs");
 fs.appendFileSync(${JSON.stringify(counterFile)}, "1\\n");
 if (process.env.MOCK_FAIL === "1") { console.error("fail"); process.exit(1); }
-console.log(JSON.stringify({ batch_id: "batch-001", source_repo: "adobe/react-spectrum", results: [{ issue_number: 11059, comment: "Ready for maintainer review. Recommended handling: Team investment candidate.", digest: "Decision: Bug.", set_issue_type: "Bug", add_labels: [], support_evidence: null }] }));
+console.log(JSON.stringify({ batch_id: "batch-001", source_repo: "adobe/react-spectrum", results: [{ issue_number: 11059, comment: "Ready for maintainer review. Recommended handling: Team investment candidate.\\n\\nFocus bug.", digest: "Decision: Bug.", set_issue_type: "Bug", add_labels: [], support_evidence: null }] }));
 `
   );
   const cmd = `${JSON.stringify(process.execPath)} ${JSON.stringify(runnerScript)}`;
@@ -325,4 +351,195 @@ test("CLI dispatches fixtures --validate, --help, and unknown command errors", (
   const bad = spawnSync(process.execPath, [RUN_CLI, "nope"], { encoding: "utf8" });
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /Unknown command/);
+});
+
+test("PR golden decisions load, checkPrInvariants enforces PR rules, and pr-batch caches cleanly", async (t) => {
+  const { map } = loadPrGoldenDecisions();
+  assert.ok(map.size >= 20, `Expected >= 20 PR golden decisions, got ${map.size}`);
+
+  assert.equal(extractPrOutcome("**Needs author action** (Button).\n\n**Action needed from author:** Please add a test."), "Needs author action");
+
+  const bad = checkPrInvariants({
+    comment: "**Needs author action** (Button). mergeable_state is dirty. **Action needed from author:** rebase.",
+    digest: "word ".repeat(360),
+    add_labels: [],
+    outcome: "Needs author action"
+  });
+  assert.equal(bad.pass, false);
+  assert.ok(bad.failures.some((f) => /single paragraph/.test(f)));
+  assert.ok(bad.failures.some((f) => /waiting for author/.test(f)));
+  assert.ok(bad.failures.some((f) => /mergeable_state/.test(f)));
+  assert.ok(bad.failures.some((f) => /350-word limit/.test(f)));
+
+  const good = checkPrInvariants({
+    comment: "**Needs policy/design decision** (`react-aria`).\n\nAdds a new public prop without prior agreement.\n\n**Decision needed:** Should this prop be added?\n\n**Next action:** Confirm API direction.",
+    digest: "Decision: Needs policy/design decision.",
+    add_labels: [],
+    outcome: "Needs policy/design decision"
+  });
+  assert.equal(good.pass, true, good.failures.join("; "));
+
+  const golden = validatePrGoldenDecisions({
+    decisions: {
+      "1": { split: "dev", outcome: "Ready for maintainer review", gate: 7, add_labels: [] },
+      "2": { split: "holdout", outcome: "Needs policy/design decision", gate: 4, add_labels: [] }
+    }
+  });
+  const summary = summarizePrBatch(
+    {
+      source_repo: "adobe/react-spectrum",
+      snapshot_date: "2026-12-10",
+      prs: [
+        { number: 1, title: "Fix", html_url: "https://example.com/1" },
+        { number: 2, title: "Secret holdout", html_url: "https://example.com/2" }
+      ]
+    },
+    new Map([
+      [1, { pr_number: 1, comment: "**Ready for maintainer review** (Button).\n\nBounded fix with test.\n\n**Next action:** Review diff.", digest: "Ready.", add_labels: [], outcome: "Ready for maintainer review" }],
+      [2, { pr_number: 2, comment: "**Ready for maintainer review** (Core).\n\nMissed API decision.\n\n**Next action:** Review.", digest: "Ready.", add_labels: [], outcome: "Ready for maintainer review" }]
+    ]),
+    golden
+  );
+  assert.equal(summary.counts.golden_pass, 1);
+  assert.equal(summary.counts.golden_splits.dev.pass, 1);
+  assert.equal(summary.counts.golden_splits.holdout.fail, 1);
+  const md = renderPrMarkdownReport(summary);
+  assert.match(md, /\*\*dev:\*\* 1\/1 golden/);
+  assert.match(md, /\*\*holdout:\*\* 0\/1 golden/);
+  assert.doesNotMatch(md, /Secret holdout/);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsp-pr-cache-test-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const outDir = path.join(tmp, "run");
+  fs.mkdirSync(path.join(outDir, "intake", "prs"), { recursive: true });
+  fs.writeFileSync(
+    path.join(outDir, "intake", "manifest.json"),
+    JSON.stringify({ source_repo: "adobe/react-spectrum", snapshot_date: "2026-12-10", prs: [{ number: 1, title: "Fix", html_url: "https://example.com/1" }] })
+  );
+  fs.writeFileSync(
+    path.join(outDir, "intake", "prs", "pr-1.json"),
+    JSON.stringify({ source_repo: "adobe/react-spectrum", number: 1, title: "Fix", author: "alice", body: "Fix bug", pr_signals: { is_draft: false }, files_summary: [], diff_excerpt: "", linked_items: [] })
+  );
+  const policyPath = path.join(tmp, "pull-requests.md");
+  const counterFile = path.join(tmp, "calls.txt");
+  const runnerScript = path.join(tmp, "runner.js");
+  fs.writeFileSync(policyPath, "# PR Policy V1");
+  fs.writeFileSync(
+    runnerScript,
+    `const fs = require("node:fs");
+fs.appendFileSync(${JSON.stringify(counterFile)}, "1\\n");
+console.log(JSON.stringify({ pr_number: 1, comment: "**Ready for maintainer review** (Button).\\n\\nBounded fix.\\n\\n**Next action:** Review.", digest: "Ready.", add_labels: [], outcome: "Ready for maintainer review" }));
+`
+  );
+  const cmd = `${JSON.stringify(process.execPath)} ${JSON.stringify(runnerScript)}`;
+  await runPrBatch({ "out-dir": outDir, policy: policyPath, runner: cmd, "no-golden": true, concurrency: 1 });
+  await runPrBatch({ "out-dir": outDir, policy: policyPath, runner: cmd, "no-golden": true, concurrency: 1 });
+  assert.equal(fs.readFileSync(counterFile, "utf8").trim().split("\n").length, 1);
+});
+
+test("pr-signals treats merge conflicts and lint-only CI failures as non-blocking while blocking on test/build and CLA", () => {
+  const { buildPrSignals } = require("../.github/triage/pr-signals.js");
+  const basePr = {
+    number: 100,
+    draft: false,
+    state: "open",
+    mergeable: true,
+    mergeable_state: "clean",
+    additions: 5,
+    deletions: 2,
+    changed_files: 1,
+    body: "Closes #1",
+    head: { sha: "abc123" },
+    base: { ref: "main" },
+    user: { login: "alice" }
+  };
+  const linked = [{ repo: "adobe/react-spectrum", number: 1, is_closing: true, kind_hint: "issue" }];
+
+  const conflict = buildPrSignals({
+    repo: "adobe/react-spectrum",
+    pr: { ...basePr, mergeable: false, mergeable_state: "dirty" },
+    files: [],
+    reviews: [],
+    comments: [],
+    checkRuns: [],
+    combinedStatus: { statuses: [] },
+    rawDiff: "",
+    linkedItemsOverride: linked
+  });
+  assert.equal(conflict.deterministic_blockers.length, 0);
+  assert.ok(conflict.deterministic_flags.some((f) => f.id === "merge_conflicts"));
+
+  const lintOnly = buildPrSignals({
+    repo: "adobe/react-spectrum",
+    pr: basePr,
+    files: [],
+    reviews: [],
+    comments: [],
+    checkRuns: [
+      {
+        name: "Lint PR Title",
+        status: "completed",
+        conclusion: "failure",
+        app: { slug: "github-actions", id: 15368 }
+      },
+      {
+        name: "commit",
+        status: "completed",
+        conclusion: "failure",
+        app: { slug: "circleci-checks", id: 18001 },
+        output: {
+          summary:
+            "* [lint](https://app.circleci.com/jobs/1) - Failed\n* [test](https://app.circleci.com/jobs/2) - Success\n"
+        }
+      }
+    ],
+    combinedStatus: { statuses: [] },
+    rawDiff: "",
+    linkedItemsOverride: linked
+  });
+  assert.equal(lintOnly.deterministic_blockers.length, 0);
+  assert.equal(lintOnly.checks.failing_blocking_count, 0);
+  assert.equal(lintOnly.checks.failing_non_blocking_count, 2);
+  assert.ok(lintOnly.deterministic_flags.some((f) => f.id === "ci_lint_failing"));
+
+  const testFail = buildPrSignals({
+    repo: "adobe/react-spectrum",
+    pr: basePr,
+    files: [],
+    reviews: [],
+    comments: [],
+    checkRuns: [],
+    combinedStatus: {
+      statuses: [
+        { context: "ci/circleci: lint", state: "failure" },
+        { context: "ci/circleci: test", state: "failure" }
+      ]
+    },
+    rawDiff: "",
+    linkedItemsOverride: linked
+  });
+  assert.ok(testFail.deterministic_blockers.some((b) => b.id === "ci_failing"));
+  assert.ok(testFail.deterministic_flags.some((f) => f.id === "ci_lint_failing"));
+  assert.equal(testFail.checks.failing_blocking_count, 1);
+  assert.equal(testFail.checks.failing_non_blocking_count, 1);
+
+  const claFail = buildPrSignals({
+    repo: "adobe/react-spectrum",
+    pr: basePr,
+    files: [],
+    reviews: [],
+    comments: [],
+    checkRuns: [
+      {
+        name: "Adobe CLA Signed?",
+        status: "completed",
+        conclusion: "failure",
+        app: { slug: "adobe-cla-bot", id: 22537 }
+      }
+    ],
+    combinedStatus: { statuses: [] },
+    rawDiff: "",
+    linkedItemsOverride: linked
+  });
+  assert.ok(claFail.deterministic_blockers.some((b) => b.id === "cla_failing"));
 });

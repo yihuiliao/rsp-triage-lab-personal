@@ -7,11 +7,19 @@ Use this guide **after** locking in readiness, recommended handling, issue type,
 ## 5. Write the lab comment
 
 Write a short, self-contained maintainer handoff in plain English (~80–140
-words). Use this compact structure (omit lines that do not apply):
-- `<Readiness> (<likely area>). Recommended handling: <recommendation>.`
-- `<1–3 sentences: concise policy reason and decisive attributed evidence.>`
-- `Unresolved decision: <only if readiness is not Needs author information and the issue itself leaves a decision-changing question open>.`
-- `Next action: <one specific maintainer decision, action, or focused author request>.`
+words). Put each section in its own paragraph separated by a blank line—never
+collapse the comment into one paragraph (omit optional paragraphs that do not
+apply):
+
+```markdown
+**<Readiness>** (<likely area>). **Recommended handling:** <recommendation>.
+
+<1–3 sentences: concise policy reason and decisive attributed evidence.>
+
+**Unresolved decision:** <optional — only if readiness is not Needs author information and the issue itself leaves a decision-changing question open.>
+
+**Next action:** <one specific maintainer decision, action, or focused author request.>
+```
 
 ### Summary and attribution rules
 - Frame recommended handling explicitly as a maintainer recommendation—never a

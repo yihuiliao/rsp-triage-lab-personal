@@ -3,6 +3,7 @@
 
 const { DEFAULT_MODEL, DEFAULT_REASONING_EFFORT } = require("./lib/policy-runner.js");
 const { DEFAULT_OUT_DIR, regradeBatch, runBatch, runFixtures, setGoldenDecision } = require("./lib/runner.js");
+const { DEFAULT_PR_OUT_DIR, regradePrBatch, runPrBatch } = require("./lib/pr-eval.js");
 
 function parseArgs(argv) {
   const [command, ...rest] = argv;
@@ -34,8 +35,10 @@ function printUsage() {
 Commands:
   fixtures    Run or validate the frozen edge-case suite (evals/cases/sheet-fixtures.json)
   batch       Run fresh-intake evaluation on real issues (defaults to evals/cases/golden-decisions.json)
-  regrade     Re-score saved batch results against updated golden-decisions.json (0 AI calls)
+  regrade     Re-score saved issue batch results against golden-decisions.json (0 AI calls)
   set-golden  Add, update, or remove an entry in evals/cases/golden-decisions.json
+  pr-batch    Run fresh-intake evaluation on real PRs (defaults to evals/cases/pr-golden-decisions.json)
+  pr-regrade  Re-score saved PR results against pr-golden-decisions.json (0 AI calls)
 
 Common options:
   --policy <path>          Policy file (default: .github/triage/issues.md + companion modules)
@@ -76,6 +79,14 @@ Set-golden options:
   --add-labels <a,b>       Comma-separated expected labels (or empty string)
   --note <text>            Maintainer note
   --remove                 Delete the issue entry
+
+PR batch options:
+  --out-dir <dir>          PR snapshot, cached results, and reports (default: ${DEFAULT_PR_OUT_DIR})
+  --pr-numbers <list>      Comma/space-separated PR numbers (overrides pr-golden-decisions.json)
+  --concurrency <n>        Parallel PRs (default: 3)
+  --force                  Refetch PR snapshot and ignore cached results
+  --golden <path>          Custom pr-golden-decisions.json path
+  --no-golden              Disable PR golden grading
 `);
 }
 
@@ -93,6 +104,10 @@ async function main(argv = process.argv.slice(2)) {
     regradeBatch(opts);
   } else if (command === "set-golden") {
     setGoldenDecision(opts);
+  } else if (command === "pr-batch") {
+    await runPrBatch(opts);
+  } else if (command === "pr-regrade") {
+    regradePrBatch(opts);
   } else {
     throw new Error(`Unknown command: ${command}. Run with --help for usage.`);
   }

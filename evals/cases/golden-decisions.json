@@ -157,6 +157,18 @@
       "add_labels": [],
       "note": "Requests runtime UI component and keyboard compatibility for preact/compat (Preact 11), an unsupported UI framework; either Bug or Feature classification is reasonable."
     },
+    "10777": {
+      "split": "dev",
+      "readiness": [
+        "Ready for maintainer review"
+      ],
+      "disposition": [
+        "Maintainer decision needed"
+      ],
+      "issue_type": "Feature",
+      "add_labels": [],
+      "note": "New public API prop on PreviewTrigger changing touch interaction model; belongs in Step 7 (Maintainer decision needed), not Step 6."
+    },
     "10806": {
       "split": "dev",
       "readiness": "Ready for maintainer review",

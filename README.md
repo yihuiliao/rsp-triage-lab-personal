@@ -50,25 +50,27 @@ Runs use `gpt-5.6-luna` at medium reasoning effort (50-credit cap for triage,
 | [`.github/triage/issues.md`](.github/triage/issues.md) | Core issue triage rules |
 | [`.github/triage/issues-evidence-gate.md`](.github/triage/issues-evidence-gate.md) | Extra check for "missing interaction" claims |
 | [`.github/triage/issues-output.md`](.github/triage/issues-output.md) | Issue comment and report formatting rules |
-| [`.github/triage/pull-requests.md`](.github/triage/pull-requests.md) | PR triage rules (paired with [`pr-signals.js`](.github/triage/pr-signals.js)) |
+| [`.github/triage/pull-requests.md`](.github/triage/pull-requests.md) | Core PR triage rules (paired with [`pr-signals.js`](.github/triage/pr-signals.js)) |
+| [`.github/triage/pull-requests-output.md`](.github/triage/pull-requests-output.md) | PR comment and report formatting rules |
 | [`.github/triage/team-authors.json`](.github/triage/team-authors.json) | Placeholder list of verified team authors (not used on manual runs) |
 | [`.github/workflows/triage-lab.md`](.github/workflows/triage-lab.md) | Workflow source (compiles into `triage-lab.lock.yml`) |
 | [`evals/`](evals/) | Local testing kit (not used by the live GitHub bot) |
 
 ## Testing policy changes locally
 
-Before pushing changes to the issue triage policy, you can test them locally
-against saved answer keys using your local Copilot CLI (no GitHub Actions runs
-needed):
+Before pushing changes to the issue or PR triage policy, you can test them
+locally against saved answer keys using your local Copilot CLI (no GitHub
+Actions runs needed):
 
 ```text
 evals/
-├── cases/                     # Answer keys (only folder you edit)
-│   ├── golden-decisions.json  # Real issues + maintainer answers (dev & holdout)
-│   └── sheet-fixtures.json    # 7 frozen edge-case tests
-├── lib/                       # Runner, grader, and caching machinery
-├── run.js                     # Command you run
-└── evals.test.js              # Unit tests for the test runner (0 AI credits)
+├── cases/                        # Answer keys (only folder you edit)
+│   ├── golden-decisions.json     # Real issues + maintainer answers (dev & holdout)
+│   ├── pr-golden-decisions.json  # Real PRs + maintainer answers (dev & holdout)
+│   └── sheet-fixtures.json       # 7 frozen issue edge-case tests
+├── lib/                          # Runner, grader, and caching machinery
+├── run.js                        # Command you run
+└── evals.test.js                 # Unit tests for the test runner (0 AI credits)
 ```
 
 ### Common commands
@@ -78,14 +80,16 @@ evals/
 node --test evals/evals.test.js
 node evals/run.js fixtures --validate
 
-# 2. Run the 7 edge-case tests
+# 2. Run the 7 issue edge-case tests
 node evals/run.js fixtures --run
 
-# 3. Grade the policy against your real-issue answer keys (cached by policy + prompt)
+# 3. Grade issues or PRs against your answer keys (cached by policy + prompt)
 node evals/run.js batch --concurrency 4 --out-dir /tmp/rsp-eval
+node evals/run.js pr-batch --concurrency 4 --out-dir /tmp/rsp-pr-eval
 
-# 4. Re-score saved results after editing golden-decisions.json (0 AI credits)
+# 4. Re-score saved results after editing answer keys (0 AI credits)
 node evals/run.js regrade --out-dir /tmp/rsp-eval
+node evals/run.js pr-regrade --out-dir /tmp/rsp-pr-eval
 ```
 
 Completed batches are cached in `--out-dir`, so re-running skips unchanged

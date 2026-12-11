@@ -63,6 +63,10 @@ const PACKAGE_SRC_RE = /^packages\/(?!dev\/)(?:@[^/]+\/[^/]+|[^/]+)\/src\//i;
 const PACKAGE_RUNTIME_RE = /^packages\/(?!dev\/)/i;
 const TOOLING_AREA_SET = new Set(["perf", "scripts", ".github"]);
 const CLA_CHECK_RE = /\b(cla|dco|license\/cla|adobe-cla)\b/i;
+const NON_BLOCKING_LINT_CHECK_RE =
+  /(?:^|[:/\s_-])(lint|eslint|stylelint|prettier|format(?:ting)?|commitlint|pr[-_\s]?title|markdownlint|spellcheck|labeler)(?:$|[:/\s_-])/i;
+const BLOCKING_CI_KEYWORD_RE =
+  /(?:^|[:/\s_-])(tests?|specs?|typecheck|tsc|ts[-_]?build|build|compile|ssr|browser|e2e|storybook|chromatic|bundle|deploy)(?:$|[:/\s_-])/i;
 const EXPORT_DECL_RE =
   /^[+-]\s*export\s+(?:default\b|(?:declare\s+)?(?:async\s+function|abstract\s+class|interface|type|function|const|let|var|class|enum)\b|(?:type\s+)?\{|\*)/;
 const EXPORT_INTERFACE_HEADER_RE = /\bexport\s+(?:declare\s+)?(?:interface|type)\s+[A-Za-z0-9_$]+/;
@@ -464,6 +468,24 @@ function isTrustedClaCheckRun(run) {
   return TRUSTED_CLA_APP_SLUGS.has(slug) || TRUSTED_CLA_APP_IDS.has(Number(app.id));
 }
 
+function isNonBlockingLintCheck(name) {
+  if (typeof name !== "string") return false;
+  return NON_BLOCKING_LINT_CHECK_RE.test(name) && !BLOCKING_CI_KEYWORD_RE.test(name);
+}
+
+function extractCircleCiRollupFailedJobs(run) {
+  const summary =
+    run && run.output && typeof run.output.summary === "string" ? run.output.summary : "";
+  if (!summary) return [];
+  const jobs = [];
+  const re = /^\s*\*\s+\[([^\]\n]{1,80})\]\([^)\n]+\)\s+-\s+Failed\s*$/gim;
+  for (const match of summary.matchAll(re)) {
+    const name = sanitizeCheckName(match[1], MAX_IDENTIFIER_LEN);
+    if (name) jobs.push(name);
+  }
+  return jobs;
+}
+
 function isTrustedClaStatus(st) {
   if (!st || !CLA_CHECK_RE.test(st.context || "")) return false;
   const creator = st.creator;
@@ -487,12 +509,16 @@ function summarizeChecks(
       passing: 0,
       failing_count: 0,
       failing_non_cla_count: 0,
+      failing_blocking_count: 0,
+      failing_non_blocking_count: 0,
       pending_count: 0,
       pending_non_cla_count: 0,
       cancelled_count: 0,
       has_pending_checks: false,
       has_pending_non_cla_checks: false,
       failing: [],
+      failing_blocking: [],
+      failing_non_blocking: [],
       pending: [],
       cancelled: [],
       cla_status: "skipped_draft",
@@ -508,12 +534,16 @@ function summarizeChecks(
       passing: 0,
       failing_count: 0,
       failing_non_cla_count: 0,
+      failing_blocking_count: 0,
+      failing_non_blocking_count: 0,
       pending_count: 0,
       pending_non_cla_count: 0,
       cancelled_count: 0,
       has_pending_checks: false,
       has_pending_non_cla_checks: false,
       failing: [],
+      failing_blocking: [],
+      failing_non_blocking: [],
       pending: [],
       cancelled: [],
       cla_status: "unavailable",
@@ -566,11 +596,24 @@ function summarizeChecks(
       cancelled.push(safeName);
       if (isCla) updateCla("unavailable");
     } else {
-      failingItems.push({
-        label: `${safeName}:${sanitizeToken(c || "failed", 24)}`,
-        isCla,
-        isCircleCiRollup
-      });
+      const rollupFailedJobs = isCircleCiRollup ? extractCircleCiRollupFailedJobs(run) : [];
+      if (rollupFailedJobs.length > 0) {
+        for (const job of rollupFailedJobs) {
+          failingItems.push({
+            label: `ci/circleci: ${job}:${sanitizeToken(c || "failed", 24)}`,
+            isCla: false,
+            isNonBlockingLint: isNonBlockingLintCheck(job),
+            isCircleCiRollup: true
+          });
+        }
+      } else {
+        failingItems.push({
+          label: `${safeName}:${sanitizeToken(c || "failed", 24)}`,
+          isCla,
+          isNonBlockingLint: !isCla && isNonBlockingLintCheck(rawName),
+          isCircleCiRollup
+        });
+      }
       if (isCla) updateCla("failing");
     }
   }
@@ -591,6 +634,7 @@ function summarizeChecks(
       failingItems.push({
         label: `${safeName}:${sanitizeToken(st.state || "failure", 24)}`,
         isCla,
+        isNonBlockingLint: !isCla && isNonBlockingLintCheck(rawName),
         isCircleCiRollup: false
       });
       if (isCla) updateCla("failing");
@@ -609,7 +653,14 @@ function summarizeChecks(
 
   const failing = dedupedFailing.map((item) => item.label);
   const pending = dedupedPending.map((item) => item.label);
-  const failingNonClaCount = dedupedFailing.filter((item) => !item.isCla).length;
+  const failingNonCla = dedupedFailing.filter((item) => !item.isCla);
+  const failingBlocking = failingNonCla
+    .filter((item) => !item.isNonBlockingLint)
+    .map((item) => item.label);
+  const failingNonBlocking = failingNonCla
+    .filter((item) => item.isNonBlockingLint)
+    .map((item) => item.label);
+  const failingNonClaCount = failingNonCla.length;
   const pendingNonClaCount = dedupedPending.filter((item) => !item.isCla).length;
 
   const total = passing + failing.length + pending.length + cancelled.length;
@@ -627,12 +678,16 @@ function summarizeChecks(
     passing,
     failing_count: failing.length,
     failing_non_cla_count: failingNonClaCount,
+    failing_blocking_count: failingBlocking.length,
+    failing_non_blocking_count: failingNonBlocking.length,
     pending_count: pending.length,
     pending_non_cla_count: pendingNonClaCount,
     cancelled_count: cancelled.length,
     has_pending_checks: pending.length > 0,
     has_pending_non_cla_checks: pendingNonClaCount > 0,
     failing: failing.slice(0, MAX_REPORTED_ITEMS),
+    failing_blocking: failingBlocking.slice(0, MAX_REPORTED_ITEMS),
+    failing_non_blocking: failingNonBlocking.slice(0, MAX_REPORTED_ITEMS),
     pending: pending.slice(0, MAX_REPORTED_ITEMS),
     cancelled: cancelled.slice(0, MAX_REPORTED_ITEMS),
     cla_status: claState,
@@ -804,16 +859,10 @@ function buildPrSignals({
     if (checksSummary.cla_status === "failing") {
       deterministicBlockers.push({ id: "cla_failing", reason: "Required CLA/DCO check is failing." });
     }
-    if (hasMergeConflicts) {
-      deterministicBlockers.push({
-        id: "merge_conflicts",
-        reason: "PR has merge conflicts with its base branch."
-      });
-    }
-    if (checksSummary.failing_non_cla_count > 0) {
+    if (checksSummary.failing_blocking_count > 0) {
       deterministicBlockers.push({
         id: "ci_failing",
-        reason: `${checksSummary.failing_non_cla_count} automated check(s) failing.`
+        reason: `${checksSummary.failing_blocking_count} blocking automated check(s) failing.`
       });
     }
     if (reviewSummary.unaddressed_change_request) {
@@ -832,6 +881,19 @@ function buildPrSignals({
       deterministicBlockers.push({
         id: "lockfile_without_manifest",
         reason: "Lockfile edited with no corresponding package.json change."
+      });
+    }
+
+    if (hasMergeConflicts) {
+      deterministicFlags.push({
+        id: "merge_conflicts",
+        detail: "PR has merge conflicts with its base branch (non-blocking callout; evaluate PR substance without blocking on rebase)."
+      });
+    }
+    if (checksSummary.failing_non_blocking_count > 0) {
+      deterministicFlags.push({
+        id: "ci_lint_failing",
+        detail: `${checksSummary.failing_non_blocking_count} lint/formatting/metadata check(s) failing (non-blocking callout).`
       });
     }
 

@@ -7,7 +7,11 @@ const { execFileSync, spawn, spawnSync } = require("node:child_process");
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
 const DEFAULT_POLICY_PATH = path.join(REPO_ROOT, ".github", "triage", "issues.md");
-const POLICY_COMPANION_FILES = ["issues-evidence-gate.md", "issues-output.md"];
+const DEFAULT_PR_POLICY_PATH = path.join(REPO_ROOT, ".github", "triage", "pull-requests.md");
+const POLICY_COMPANIONS_BY_BASENAME = {
+  "issues.md": ["issues-evidence-gate.md", "issues-output.md"],
+  "pull-requests.md": ["pull-requests-output.md"]
+};
 const DEFAULT_MODEL = "gpt-5.6-luna";
 const DEFAULT_REASONING_EFFORT = "medium";
 
@@ -40,13 +44,14 @@ function loadPolicy({ policyPath = DEFAULT_POLICY_PATH, gitRef = null } = {}) {
     primary = fs.readFileSync(policyPath, "utf8");
   }
 
-  // Only bundle sibling issue-triage modules when loading issues.md itself.
-  if (path.basename(policyPath) !== "issues.md") {
+  // Only bundle sibling modules for known primary policy entry points.
+  const companions = POLICY_COMPANIONS_BY_BASENAME[path.basename(policyPath)];
+  if (!companions) {
     return primary;
   }
 
   const parts = [primary.trimEnd()];
-  for (const filename of POLICY_COMPANION_FILES) {
+  for (const filename of companions) {
     const companion = readOptionalCompanion({ policyPath, gitRef, filename });
     if (companion && companion.trim()) {
       parts.push(`\n<!-- Companion policy module: ${filename} -->\n\n${companion.trimEnd()}`);
@@ -332,6 +337,7 @@ function buildBatchPrompt(policyText, batch) {
 module.exports = {
   REPO_ROOT,
   DEFAULT_POLICY_PATH,
+  DEFAULT_PR_POLICY_PATH,
   DEFAULT_MODEL,
   DEFAULT_REASONING_EFFORT,
   buildBatchPrompt,

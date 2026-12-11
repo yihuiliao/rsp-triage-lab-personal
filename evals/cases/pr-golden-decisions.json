@@ -1,0 +1,251 @@
+{
+  "source_repo": "adobe/react-spectrum",
+  "description": "Maintainer-labeled fresh-intake golden expectations for adobe/react-spectrum PRs (evaluated without PR comments or reviews).",
+  "decisions": {
+    "10024": {
+      "split": "dev",
+      "outcome": "Needs author action",
+      "gate": 2,
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Blocking CI build check (ts-build-fork-point) is failing alongside a non-blocking lint failure, and the PR is an unlinked micro-optimization minifying inline CSS strings in usePress and usePreventScroll (claiming 38 bytes saved) with no concrete real-world workload or tests.",
+      "later_only_info": "Closed unmerged; CI failed on lint and ts-build-fork-point, and maintainers debated whether manual minification was worth readability versus a macro."
+    },
+    "10168": {
+      "split": "holdout",
+      "outcome": "Needs author action",
+      "gate": 3,
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Unlinked PR re-exporting useSearchAutocomplete from react-aria with an empty description, no concrete real-world use case, unchecked checklist, and empty Test Instructions.",
+      "later_only_info": "Closed unmerged; author later explained in comments they were migrating to the mono-package, and maintainers clarified useSearchAutocomplete is intentionally private/undocumented."
+    },
+    "10278": {
+      "split": "dev",
+      "outcome": "Needs policy/design decision",
+      "gate": 4,
+      "add_labels": [],
+      "note": "Adds a new public allowFocusWhenDisabled prop across ListBoxItem, MenuItem, Tab, TreeItem, SelectionManager, and three keyboard delegates, linked only to unapproved issue #10276 with no maintainer sign-off (merge conflicts are a non-blocking callout)."
+    },
+    "10350": {
+      "split": "dev",
+      "outcome": "Needs author action",
+      "gate": 5,
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Aligned 2-line shadow-DOM fix in useRangeCalendar.ts matching maintainer guidance on #10330, but ships zero automated regression tests (unit-test checklist box unchecked).",
+      "later_only_info": "Closed unmerged after a maintainer pointed out it duplicated open PR #10347."
+    },
+    "10399": {
+      "split": "dev",
+      "outcome": "Needs author action",
+      "gate": 5,
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Pure CSS layout fix in actionbar.css for #6938 with no before/after screenshots, video, or Storybook/visual-regression coverage despite checking the test/story box.",
+      "later_only_info": "Closed unmerged; maintainer questioned the CSS changes, rejected shrinking the ActionBar safe zone, and closed #6938 as below minimum supported mobile width."
+    },
+    "10498": {
+      "split": "dev",
+      "outcome": "Needs policy/design decision",
+      "gate": 4,
+      "add_labels": [],
+      "note": "Introduces a new public SliderMark component, snapPoints prop, and useSliderState changes linked to disputed issue #8285 where a maintainer previously favored controlled value over built-in snapping.",
+      "later_only_info": "Closed unmerged as stale after maintainer skepticism about the large AI-generated API expansion."
+    },
+    "10530": {
+      "split": "dev",
+      "outcome": "Needs policy/design decision",
+      "gate": 1,
+      "add_labels": [],
+      "note": "Adds a new selectAllLabel feature prop to maintenance-only Spectrum V3 TableView alongside active react-aria table hook changes (linked to unapproved #10529); new Spectrum V3 features are a clear non-goal.",
+      "later_only_info": "Closed unmerged; maintainers confirmed they will not add this feature to Spectrum V3 TableView and noted RAC already supports custom labeling."
+    },
+    "10544": {
+      "split": "holdout",
+      "outcome": "Needs author action",
+      "gate": 5,
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Title and body claim to fix Virtualizer context leaking into overlay content (Closes #10500), but the diff adds only a test in Virtualizer.test.js for Column with zero production fix—contradicting the PR description.",
+      "later_only_info": "Closed unmerged; earlier commits had production changes rejected for coupling overlays to collection context, leaving only a test for already-working Column behavior."
+    },
+    "10757": {
+      "split": "holdout",
+      "outcome": "Needs policy/design decision",
+      "gate": 1,
+      "add_labels": [],
+      "note": "Adds preact/compat (Preact 11) runtime compatibility shims in core collections/Document.ts and interactions/createEventHandler.ts (linked #10755, #781); unsupported frameworks like Preact are a clear Gate 1 non-goal.",
+      "later_only_info": "Remains open; reviewers questioned adding compatibility shims for Preact since the test suite does not run against it."
+    },
+    "10783": {
+      "split": "dev",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Aligned regression fix (#10772, #9772) in core react-aria/src/utils/animation.ts settling cancelled exit animations via Promise.allSettled with an interrupted-run guard and verified unit and Dialog regression tests.",
+      "later_only_info": "Open and approved by a maintainer after specialist review caught an interrupted-animation unmount race and minor comment/test cleanup."
+    },
+    "10901": {
+      "split": "dev",
+      "outcome": "Needs policy/design decision",
+      "gate": 1,
+      "add_labels": [],
+      "note": "Prevents selecting from an open Select after disabling it mid-interaction and adds UNSTABLE_isDisabled to AriaListBoxOptions (linked #10902); disabling a control mid-interaction is an a11y/UX anti-pattern non-goal.",
+      "later_only_info": "Closed unmerged; maintainers paused review pending #10902 and decided not to support disabling an open Select mid-interaction."
+    },
+    "10919": {
+      "split": "dev",
+      "outcome": "Needs policy/design decision",
+      "gate": 4,
+      "add_labels": [],
+      "note": "Adds 312 lines of built-in clipboard copy/paste date-parsing logic (dateFieldClipboard.ts) to DateField and TimeField, linked to unapproved issue #5285 where maintainers questioned format parsing trade-offs.",
+      "later_only_info": "Remains open; after initial changes-requested fixes (offsets, literals, RTL tests, removing docs), a maintainer questioned the large brittle parser versus simpler segment-typing alternatives."
+    },
+    "10939": {
+      "split": "dev",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Bounded bug fix (#10936) in core @internationalized/number/src/NumberParser.ts preserving locale-specific Arabic decimal/grouping separators and rejecting non-decimal ASCII periods, with comprehensive unit and NumberField tests.",
+      "later_only_info": "Merged after specialist review iterated on Arabic separator restrictions, prior #8592 trade-offs, and consistent period rejection across numbering systems."
+    },
+    "10946": {
+      "split": "dev",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Bounded non-core bug fix in Separator.tsx implementing the maintainer-suggested destructuring default on #10894 to avoid redundant role=\"separator\" on default <hr>, with three focused regression tests.",
+      "later_only_info": "Approved by two maintainers and merged (with a minor note to keep future PR descriptions more concise)."
+    },
+    "10953": {
+      "split": "dev",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Scoped static packaging/type-metadata fix for #10940 declaring optional @types/react peer dependencies across published packages (with matching yarn.config.cjs and yarn.lock updates) and a verified pnpm consumer reproduction.",
+      "later_only_info": "Merged after a maintainer requested specifying a real version range rather than a wildcard and aligning peer ranges across packages."
+    },
+    "10976": {
+      "split": "holdout",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Bounded non-core macro packaging fix in @react-spectrum/ai (prose.ts / prose-font.ts) resolving #10975 without API changes, backed by unit and Parcel packaging regression tests verified against pre-fix failure.",
+      "later_only_info": "Labeled ready for review, approved by three maintainers, and merged."
+    },
+    "10982": {
+      "split": "dev",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Pure documentation link fix updating 20 broken Spectrum v3 test-suite URLs across .mdx files (+20/-20); exempt from issue-linking and automated test requirements.",
+      "later_only_info": "Approved by two maintainers and merged with no changes requested."
+    },
+    "10983": {
+      "split": "dev",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Aligned bug fix (#10974, maintainer confirmed) in core react-aria/src/combobox/useComboBox.ts so Tab closes without committing/toggling in multi-select mode, with RAC and hook regression tests verified failing before the fix.",
+      "later_only_info": "Open and approved by a maintainer (\"I think this seems correct. Thanks\")."
+    },
+    "10997": {
+      "split": "dev",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Aligned non-core feature PR implementing help-wanted issue #6460 (maintainer-agreed FocusEvents parity on ColorSwatchPickerItem matching prior collection PRs), with Storybook story and verified unit tests.",
+      "later_only_info": "Labeled ready for review, approved by two maintainers, and merged after a minor Storybook merge-conflict fix."
+    },
+    "11014": {
+      "split": "holdout",
+      "outcome": "Needs policy/design decision",
+      "gate": 4,
+      "add_labels": [],
+      "note": "Adds public data-entering/data-exiting attributes and isEntering/isExiting render props to always-mounted DisclosurePanel, linked to unapproved issue #10969 with unagreed animation-lifecycle semantics."
+    },
+    "11017": {
+      "split": "holdout",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Bounded bug fix (#11016, referencing #8903) in core react-aria/src/focus/FocusScope.tsx guarding input.select() when focus has already moved to a collection row, with verified Chromium and Firefox browser regression tests.",
+      "later_only_info": "Approved by two maintainers and merged after trimming minor comments in the browser test."
+    },
+    "11020": {
+      "split": "holdout",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Aligned bug fix (#10964, following maintainer guidance on virtual focus and scrollTop fallback) in core react-aria/src/overlays/useOverlayPosition.ts preserving scroll position on popover reposition, with cross-browser regression tests (merge conflicts are a non-blocking callout)."
+    },
+    "11046": {
+      "split": "holdout",
+      "outcome": "Needs author action",
+      "gate": 5,
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Linked bug fix (#10998, confirmed root cause in isVirtualEvent.ts) that adds Switch.test.js, but the author explicitly states in Test Instructions that the test environment could not run the spec and reverting the fix gave no verification.",
+      "later_only_info": "Remains open and labeled 'needs testing'."
+    },
+    "11060": {
+      "split": "dev",
+      "outcome": "Assessment incomplete",
+      "gate": 6,
+      "add_labels": [],
+      "note": "355 changed files (+5965/-22), exceeding the 300-file diff/file-list cap (files_truncated=true) while mixing illustration generator scripts, an agent skill, ComponentCard wiring, and 216 binary AVIF assets.",
+      "later_only_info": "Approved by two maintainers and merged after adding two additional component illustrations requested in comments."
+    },
+    "11073": {
+      "split": "dev",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Aligned fix (#11072, maintainer confirmed proposed solution) in core react-aria/src/overlays/calculatePosition.ts correcting popover max-height coordinates for non-viewport portal containers, with story and Playwright browser tests.",
+      "later_only_info": "Merged after a maintainer requested simplifying the initial diff and adding a Storybook story, then verified via Chromatic."
+    },
+    "11088": {
+      "split": "holdout",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Aligned non-core accessibility fix in usePreviewTrigger.ts implementing maintainer-agreed #10917 (defaulting popover aria-labelledby to the trigger id and adding explicit aria-label to docs examples), with verified regression tests.",
+      "later_only_info": "Open and approved by a maintainer after removing one redundant inline comment."
+    },
+    "11114": {
+      "split": "dev",
+      "outcome": "Needs author action",
+      "gate": 3,
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Unlinked non-trivial performance refactor backed only by synthetic 10k-item benchmarks (lacking a concrete real-world application workload) that also bundles four separate subsystem refactors (ariaHideOutside, useListData, useTreeData, TableCollection) with 16 perf/ harness files.",
+      "later_only_info": "Remains open; a maintainer reviewed the production optimizations favorably and suggested linear-spread and ancestor-walk refinements."
+    },
+    "11119": {
+      "split": "dev",
+      "outcome": "Ready for maintainer review",
+      "gate": 7,
+      "add_labels": [],
+      "note": "Bounded non-core bug fix (+4 lines in TokenFieldValue.ts) for maintainer-reproduced issue #11098 preventing a TypeError on triple click or End in an empty TokenField, with verified unit and browser regression tests.",
+      "later_only_info": "Open, labeled ready for review, and approved by a maintainer."
+    },
+    "11121": {
+      "split": "dev",
+      "outcome": "Needs author action",
+      "gate": 5,
+      "add_labels": [
+        "waiting for author"
+      ],
+      "note": "Linked bug fix (#11103) in useSelectableCollection.ts with a regression test file, but the author explicitly states in Test Instructions they could not run the test suite locally or verify the test fails before and passes after the fix.",
+      "later_only_info": "Remains open; a maintainer pushed back that they do not rely on CI alone and asked the author to verify locally against the reported ComboBox repro and explain the update loop."
+    }
+  }
+}

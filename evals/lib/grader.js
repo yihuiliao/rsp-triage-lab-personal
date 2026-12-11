@@ -1,6 +1,13 @@
 "use strict";
 
-const MAX_DIGEST_WORDS = 350;
+const {
+  MAX_DIGEST_WORDS,
+  checkCommonCommentHygiene,
+  countWords,
+  escMd,
+  normalizeLabels,
+  pct
+} = require("./shared.js");
 
 const VALID_READINESS = new Set([
   "Ready for maintainer review",
@@ -33,12 +40,6 @@ const UNRESOLVED_FORBIDDEN_PHRASES = [
   "missing support on an otherwise supported"
 ];
 
-function countWords(text) {
-  if (typeof text !== "string") return 0;
-  const trimmed = text.trim();
-  return trimmed ? trimmed.split(/\s+/).length : 0;
-}
-
 function normalizeDisposition(raw) {
   const lower = String(raw || "").trim().toLowerCase();
   if (lower === "not planned" || lower === "not planned (non-goal)") {
@@ -50,13 +51,24 @@ function normalizeDisposition(raw) {
   return null;
 }
 
+function findEarliestLabel(text, labels) {
+  let best = null;
+  let bestIndex = Infinity;
+  for (const label of labels) {
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = text.match(new RegExp(`\\b${escaped}\\b`, "i"));
+    if (m && m.index < bestIndex) {
+      bestIndex = m.index;
+      best = label;
+    }
+  }
+  return best;
+}
+
 function extractReadiness(comment) {
   if (typeof comment !== "string") return null;
-  for (const label of VALID_READINESS) {
-    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (new RegExp(`\\b${escaped}\\b`, "i").test(comment)) return label;
-  }
-  return null;
+  const firstPara = comment.trim().split(/\r?\n\s*\r?\n/)[0] || "";
+  return findEarliestLabel(firstPara, VALID_READINESS) || findEarliestLabel(comment, VALID_READINESS);
 }
 
 function extractDisposition(comment) {
@@ -101,12 +113,6 @@ function normalizeIssueType(value) {
   return value;
 }
 
-function normalizeLabels(labels) {
-  return Array.isArray(labels)
-    ? labels.map((l) => String(l).trim().toLowerCase()).filter(Boolean).sort()
-    : [];
-}
-
 function parseOutput(result) {
   const comment = typeof result.comment === "string" ? result.comment : "";
   const digest = typeof result.digest === "string" ? result.digest : "";
@@ -141,24 +147,11 @@ function checkInvariants(result, { checkFreshIntakeLeak = false } = {}) {
   const { comment, digest, digestSupportEvidence, parsed } = parseOutput(result);
   const { readiness, disposition, support_evidence: supportEvidence, set_issue_type: issueType, add_labels: addLabels, digest_words: digestWords } = parsed;
 
-  if (!comment.trim()) {
-    failures.push("Comment is empty.");
-  } else {
-    const paragraphs = comment
-      .trim()
-      .split(/\r?\n\s*\r?\n/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    if (paragraphs.length < 2) {
-      failures.push("Comment collapses into a single paragraph; separate header, summary, and Next action with blank lines.");
-    }
-    const inlineSection = paragraphs.some((p) =>
-      /\S[\s\S]*\b(?:Unresolved decision|Next action)\*{0,2}\s*:/i.test(p.replace(/^\*{0,2}(?:Unresolved decision|Next action)\*{0,2}\s*:/i, ""))
-    );
-    if (inlineSection) {
-      failures.push("Comment places Unresolved decision or Next action inline instead of in its own paragraph.");
-    }
-  }
+  const hygiene = checkCommonCommentHygiene(comment, {
+    sectionHeaders: ["Unresolved decision", "Next action"]
+  });
+  failures.push(...hygiene.failures);
+  warnings.push(...hygiene.warnings);
   if (!readiness || !VALID_READINESS.has(readiness)) {
     failures.push(`Missing or invalid readiness in comment (got ${JSON.stringify(readiness)}).`);
   }
@@ -395,15 +388,7 @@ function summarizeBatch(manifest, resultsByIssue, parseErrors = [], goldenMap = 
   };
 }
 
-function pct(n, d) {
-  return d ? `${((n / d) * 100).toFixed(1)}%` : "0.0%";
-}
-
-function escMd(val) {
-  return String(val === null || val === undefined ? "" : val).replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim();
-}
-
-function renderMarkdownReport(summary) {
+function renderMarkdownReport(summary, { revealHoldout = false } = {}) {
   const c = summary.counts;
   const lines = [
     `# Issue Triage Evaluation Report (${summary.source_repo})`,
@@ -439,16 +424,32 @@ function renderMarkdownReport(summary) {
   if (invFailures.length > 0) {
     lines.push("", "## Invariant failures", "", "| Issue | Split | Failures |", "| --- | --- | --- |");
     for (const r of invFailures) {
-      lines.push(`| [#${r.issue_number}](${r.html_url}) | ${(r.golden && r.golden.split) || "-"} | ${escMd(r.invariant_failures.join("; "))} |`);
+      const isHoldout = r.golden && r.golden.split === "holdout";
+      const issueLabel = isHoldout && !revealHoldout ? "(holdout issue — sealed)" : `[#${r.issue_number}](${r.html_url})`;
+      lines.push(`| ${issueLabel} | ${(r.golden && r.golden.split) || "-"} | ${escMd(r.invariant_failures.join("; "))} |`);
     }
   }
 
-  const goldenFailures = summary.rows.filter((r) => r.golden && r.golden.status !== "pass");
-  if (goldenFailures.length > 0) {
-    lines.push("", "## Golden mismatches", "", "| Issue | Split | Title | Mismatches |", "| --- | --- | --- | --- |");
-    for (const r of goldenFailures) {
+  const allGoldenFailures = summary.rows.filter((r) => r.golden && r.golden.status !== "pass");
+  const visibleFailures = revealHoldout
+    ? allGoldenFailures
+    : allGoldenFailures.filter((r) => r.golden.split !== "holdout");
+  const sealedHoldoutCount = allGoldenFailures.length - visibleFailures.length;
+
+  if (visibleFailures.length > 0) {
+    const heading = revealHoldout
+      ? "## Golden mismatches"
+      : "## Dev golden mismatches (holdout details sealed)";
+    lines.push("", heading, "", "| Issue | Split | Title | Mismatches |", "| --- | --- | --- | --- |");
+    for (const r of visibleFailures) {
       lines.push(`| [#${r.issue_number}](${r.html_url}) | ${r.golden.split || "-"} | ${escMd(r.title)} | ${escMd(r.golden.failures.join("; "))} |`);
     }
+  }
+  if (sealedHoldoutCount > 0 && !revealHoldout) {
+    lines.push(
+      "",
+      `_Holdout mismatch details (${sealedHoldoutCount} issue(s)) are sealed by default to prevent overfitting; pass \`--reveal-holdout\` to inspect._`
+    );
   }
 
   return lines.join("\n") + "\n";

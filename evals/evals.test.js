@@ -20,6 +20,7 @@ const {
 const {
   checkInvariants,
   extractDisposition,
+  extractReadiness,
   gradeFixture,
   renderMarkdownReport,
   summarizeBatch
@@ -46,15 +47,22 @@ const {
 const {
   DEFAULT_PR_OUT_DIR,
   checkPrInvariants,
+  extractPrGate,
   extractPrOutcome,
   fetchCommitChecks,
   fetchPrePrLinkedItems,
+  gradePrExpectation,
+  gradePrFixture,
+  loadPrFixtures,
   loadPrGoldenDecisions,
+  loadSavedPrResults,
   renderPrMarkdownReport,
   runPrBatch,
+  setPrGoldenDecision,
   summarizePrBatch,
   validatePrGoldenDecisions
 } = require("./lib/pr-eval.js");
+const { parseArgs } = require("./run.js");
 
 const RUN_CLI = path.join(__dirname, "run.js");
 const suite = loadFixtures();
@@ -226,7 +234,11 @@ test("golden decisions load, grade dev/holdout splits, render report, and update
   const md = renderMarkdownReport(summary);
   assert.match(md, /\*\*dev:\*\* 1\/1 golden/);
   assert.match(md, /\*\*holdout:\*\* 0\/1 golden/);
-  assert.match(md, /## Golden mismatches/);
+  assert.match(md, /sealed by default/i);
+  assert.doesNotMatch(md, /Needs info/);
+  const revealedMd = renderMarkdownReport(summary, { revealHoldout: true });
+  assert.match(revealedMd, /## Golden mismatches/);
+  assert.match(revealedMd, /Needs info/);
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsp-golden-test-"));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -929,4 +941,267 @@ test("grader flags unresolved 'valid bug' and 'supported interaction', and pr-ev
   assert.equal(summary.counts.golden_fail, 1);
   assert.equal(summary.counts.golden_splits.holdout.total, 1);
   assert.equal(summary.counts.golden_splits.holdout.fail, 1);
+});
+
+test("decomposed PR signal modules & workflow-steps enforce partial-check safety, S2 scoping, diff truncation, and precheck actions", (t) => {
+  const {
+    UNSIGNED_CLA_COMMENT,
+    buildPrSignals,
+    isV3MaintenancePackage
+  } = require("../.github/triage/pr-signals.js");
+  const {
+    runDeterministicPrecheck,
+    runPrepareTriageItem,
+    validateWorkflowTarget
+  } = require("../.github/triage/workflow-steps.js");
+
+  // S2 and shared tooling packages must not be misclassified as legacy Spectrum V3 maintenance
+  assert.equal(isV3MaintenancePackage("@react-spectrum/button"), true);
+  assert.equal(isV3MaintenancePackage("@adobe/react-spectrum"), true);
+  assert.equal(isV3MaintenancePackage("@react-spectrum/s2"), false);
+  assert.equal(isV3MaintenancePackage("@react-spectrum/s2-docs"), false);
+  assert.equal(isV3MaintenancePackage("@react-spectrum/style-macro"), false);
+  assert.equal(isV3MaintenancePackage("@react-spectrum/test-utils"), false);
+
+  // Partial check API error preserves observed failures while marking checks_truncated
+  const partialErrSignals = buildPrSignals({
+    repo: "adobe/react-spectrum",
+    pr: {
+      number: 201,
+      title: "Fix",
+      body: "Closes #1",
+      user: { login: "alice" },
+      draft: false,
+      changed_files: 3,
+      additions: 10,
+      deletions: 2
+    },
+    files: [{ filename: "packages/react-aria/src/a.ts", status: "modified", additions: 10, deletions: 2 }],
+    reviews: [],
+    comments: [],
+    checkRuns: [
+      { name: "Adobe CLA Signed?", status: "completed", conclusion: "failure", app: { slug: "adobe-cla-bot" } },
+      { name: "ts-build", status: "completed", conclusion: "failure", app: { slug: "github-actions" } }
+    ],
+    combinedStatus: null,
+    checksTruncated: false,
+    checksError: "commit status API unavailable",
+    rawDiff: "diff --git a/packages/react-aria/src/a.ts b/packages/react-aria/src/a.ts\n+const x = 1;\n",
+    linkedItemsOverride: [{ repo: "adobe/react-spectrum", number: 1, is_closing: true, kind_hint: "issue" }]
+  });
+  assert.equal(partialErrSignals.checks.cla_status, "failing");
+  assert.equal(partialErrSignals.checks.checks_truncated, true);
+  assert.equal(partialErrSignals.checks.failing_blocking_count, 1);
+  assert.ok(partialErrSignals.deterministic_blockers.some((b) => b.id === "cla_failing"));
+  assert.ok(partialErrSignals.deterministic_blockers.some((b) => b.id === "ci_failing"));
+  // changed_files=3 vs 1 diff header => diff_truncated=true
+  assert.equal(partialErrSignals.diff_stats.diff_truncated, true);
+
+  // Workflow target validation + deterministic precheck execution
+  assert.throws(
+    () => validateWorkflowTarget({ repo: "../bad", expectedRepo: "owner/repo", itemNumber: 1 }),
+    /publish only in owner\/repo/
+  );
+  assert.throws(
+    () => validateWorkflowTarget({ repo: "owner/repo", expectedRepo: "owner/repo", itemNumber: "0" }),
+    /item_number must be a positive integer/
+  );
+
+  const actions = [];
+  const claFailOut = runDeterministicPrecheck({
+    repo: "owner/repo",
+    expectedRepo: "owner/repo",
+    itemNumber: "12",
+    apiGet: (ep) => {
+      if (ep === "repos/owner/repo/issues/12") return { number: 12, pull_request: {}, labels: [] };
+      throw new Error(`unexpected ${ep}`);
+    },
+    apiPost: (ep, body) => actions.push({ op: "POST", ep, body }),
+    apiDelete: (ep) => actions.push({ op: "DELETE", ep }),
+    checkCla: () => ({ is_draft: false, cla_status: "failing", checks_truncated: false })
+  });
+  assert.equal(claFailOut.skip_agent, true);
+  assert.equal(claFailOut.skip_reason, "unsigned_cla");
+  assert.equal(actions.length, 2);
+  assert.deepEqual(actions[0], {
+    op: "POST",
+    ep: "repos/owner/repo/issues/12/labels",
+    body: { labels: ["unsigned CLA"] }
+  });
+  assert.deepEqual(actions[1], {
+    op: "POST",
+    ep: "repos/owner/repo/issues/12/comments",
+    body: { body: UNSIGNED_CLA_COMMENT }
+  });
+
+  const staleActions = [];
+  const claPassOut = runDeterministicPrecheck({
+    repo: "owner/repo",
+    expectedRepo: "owner/repo",
+    itemNumber: "13",
+    apiGet: () => ({ number: 13, pull_request: {}, labels: [{ name: "unsigned CLA" }] }),
+    apiPost: (ep, body) => staleActions.push({ op: "POST", ep, body }),
+    apiDelete: (ep) => staleActions.push({ op: "DELETE", ep }),
+    checkCla: () => ({ is_draft: false, cla_status: "passing", checks_truncated: false })
+  });
+  assert.equal(claPassOut.skip_agent, false);
+  assert.equal(claPassOut.removed_unsigned_cla, true);
+  assert.deepEqual(staleActions, [{ op: "DELETE", ep: "repos/owner/repo/issues/13/labels/unsigned%20CLA" }]);
+
+  // runPrepareTriageItem writes triage-item.json + pr-signals.json into agentDir
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsp-steps-test-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const agentDir = path.join(tmp, "agent");
+  const prep = runPrepareTriageItem({
+    repo: "owner/repo",
+    expectedRepo: "owner/repo",
+    itemNumber: "14",
+    workspaceDir: tmp,
+    agentDir,
+    apiGet: () => ({ number: 14, pull_request: {} }),
+    collectSignals: () => ({ pr_number: 14, is_draft: false, deterministic_blockers: [] })
+  });
+  assert.equal(prep.triageItem.kind, "pull_request");
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(agentDir, "pr-signals.json"), "utf8")), {
+    pr_number: 14,
+    is_draft: false,
+    deterministic_blockers: []
+  });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(agentDir, "triage-item.json"), "utf8")).item_number, 14);
+});
+
+test("eval fidelity fixes: inner-fence JSON, earliest label match, PR gate grading, PR fixtures, linked PR reviews, and CLI flags", (t) => {
+  // JSON containing inner markdown code fences must parse cleanly
+  const withInnerFence = JSON.stringify({
+    comment: "Header.\n\nUse:\n```tsx\n<Button />\n```",
+    outcome: "Ready for maintainer review"
+  });
+  assert.equal(extractJsonObject(withInnerFence).outcome, "Ready for maintainer review");
+  assert.equal(extractJsonObject(`\`\`\`json\n${withInnerFence}\n\`\`\``).outcome, "Ready for maintainer review");
+
+  // Earliest readiness/outcome label in first paragraph wins over later mentions
+  assert.equal(
+    extractReadiness("Needs author information (Button).\n\nOnce provided this will be Ready for maintainer review."),
+    "Needs author information"
+  );
+  assert.equal(
+    extractPrOutcome("**Needs author action** (Button).\n\nNot yet Ready for maintainer review."),
+    "Needs author action"
+  );
+
+  // PR gate invariant cross-checks GATE_TO_OUTCOME and gradePrExpectation scores gate
+  const mismatch = checkPrInvariants({
+    comment: "**Needs author action** (`react-aria`).\n\nNeeds tests.\n\n**Action needed from author:** Add tests.",
+    digest: "Decision: Gate 1.",
+    add_labels: ["waiting for author"],
+    outcome: "Needs author action",
+    gate: 1
+  });
+  assert.equal(mismatch.pass, false);
+  assert.ok(mismatch.failures.some((f) => /Gate\/outcome mismatch/.test(f)));
+
+  const wrongGate = checkPrInvariants({
+    comment: "**Needs policy/design decision** (`react-aria`).\n\nAdds prop.\n\n**Decision needed:** Approve?\n\n**Next action:** Review.",
+    digest: "Decision: Gate 4.",
+    add_labels: [],
+    outcome: "Needs policy/design decision",
+    gate: 4
+  });
+  assert.equal(wrongGate.pass, true, wrongGate.failures.join("; "));
+  assert.equal(extractPrGate({ digest: "Stopping gate: Gate 5." }), 5);
+  const gradedWrongGate = gradePrExpectation(wrongGate, {
+    outcome: ["Needs policy/design decision"],
+    gate: [1],
+    add_labels: []
+  });
+  assert.equal(gradedWrongGate.status, "fail");
+  assert.ok(gradedWrongGate.failures.some((f) => /gate: got 4, expected \[1\]/.test(f)));
+
+  // Frozen PR fixture suite validates and grades compliant + non-compliant outputs
+  const prSuite = loadPrFixtures();
+  assert.equal(prSuite.cases.length, 7);
+  const prCliOk = spawnSync(process.execPath, [RUN_CLI, "pr-fixtures", "--validate"], { encoding: "utf8" });
+  assert.equal(prCliOk.status, 0, prCliOk.stderr);
+  assert.match(prCliOk.stdout, /Validated 7 PR fixture case/);
+
+  const gate1Case = prSuite.cases.find((c) => c.id === "pr-gate1-v3-feature");
+  const passRes = gradePrFixture(gate1Case, {
+    comment:
+      "**Needs policy/design decision** (`@react-spectrum/table`).\n\nAdds a new Spectrum V3 feature prop.\n\n**Decision needed:** Confirm Spectrum V3 remains maintenance-only.\n\n**Next action:** Close or redirect to S2/RAC.",
+    digest: "Gate 1 non-goal.",
+    add_labels: [],
+    outcome: "Needs policy/design decision",
+    gate: 1
+  });
+  assert.equal(passRes.pass, true, passRes.failures.join("; "));
+  const failNoGate = gradePrFixture(gate1Case, {
+    comment:
+      "**Needs policy/design decision** (`@react-spectrum/table`).\n\nAdds a new Spectrum V3 feature prop.\n\n**Decision needed:** Confirm.\n\n**Next action:** Close.",
+    digest: "Non-goal.",
+    add_labels: [],
+    outcome: "Needs policy/design decision"
+  });
+  assert.equal(failNoGate.pass, false);
+  assert.ok(failNoGate.failures.some((f) => /gate: got null/.test(f)));
+
+  // fetchPrePrLinkedItems fetches pre-PR reviews & review comments for linked PRs
+  const linkedPrApi = (ep) => {
+    if (ep === "repos/adobe/react-spectrum/issues/50") {
+      return { title: "Prior PR", body: "context", user: { login: "dev" }, labels: [], pull_request: {} };
+    }
+    if (ep.startsWith("repos/adobe/react-spectrum/issues/50/comments")) {
+      return [{ user: { login: "m1" }, created_at: "2026-03-01T00:00:00Z", body: "pre comment" }];
+    }
+    if (ep.startsWith("repos/adobe/react-spectrum/pulls/50/reviews")) {
+      return [
+        { user: { login: "m1" }, state: "CHANGES_REQUESTED", submitted_at: "2026-03-02T00:00:00Z", body: "pre review" },
+        { user: { login: "m2" }, state: "APPROVED", submitted_at: "2026-04-05T00:00:00Z", body: "post review leak" }
+      ];
+    }
+    if (ep.startsWith("repos/adobe/react-spectrum/pulls/50/comments")) {
+      return [{ user: { login: "m1" }, path: "a.ts", created_at: "2026-03-03T00:00:00Z", body: "inline note" }];
+    }
+    throw new Error(`unexpected ${ep}`);
+  };
+  const { linkedContexts } = fetchPrePrLinkedItems(
+    "Follow-up to https://github.com/adobe/react-spectrum/pull/50",
+    "adobe/react-spectrum",
+    99,
+    "2026-04-01T00:00:00Z",
+    linkedPrApi
+  );
+  assert.equal(linkedContexts.length, 1);
+  assert.equal(linkedContexts[0].pre_pr_reviews.length, 1);
+  assert.equal(linkedContexts[0].pre_pr_reviews[0].body, "pre review");
+  assert.equal(linkedContexts[0].pre_pr_review_comments.length, 1);
+
+  // loadSavedPrResults tolerates corrupt result files and reports parseErrors; setPrGoldenDecision works; --flag=value works
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsp-pr-misc-test-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(tmp, "results"), { recursive: true });
+  fs.writeFileSync(path.join(tmp, "results", "eval-pr-1.json"), "{not-json");
+  fs.writeFileSync(path.join(tmp, "results", "eval-pr-2.json"), JSON.stringify({ result: { pr_number: 2, comment: "ok" } }));
+  const loadedPr = loadSavedPrResults(tmp);
+  assert.equal(loadedPr.resultsByPr.size, 1);
+  assert.equal(loadedPr.parseErrors.length, 1);
+
+  const prGoldenPath = path.join(tmp, "pr-golden.json");
+  setPrGoldenDecision({
+    golden: prGoldenPath,
+    pr: "12345",
+    split: "dev",
+    outcome: "Ready for maintainer review",
+    gate: "7",
+    "add-labels": "",
+    note: "clean"
+  });
+  const savedPrGolden = loadPrGoldenDecisions(prGoldenPath).map.get(12345);
+  assert.deepEqual(savedPrGolden.gate, [7]);
+  assert.deepEqual(savedPrGolden.outcome, ["Ready for maintainer review"]);
+
+  const parsedArgs = parseArgs(["batch", "--concurrency=4", "--model=gpt-5.6-luna", "--reveal-holdout"]);
+  assert.equal(parsedArgs.command, "batch");
+  assert.equal(parsedArgs.opts.concurrency, "4");
+  assert.equal(parsedArgs.opts.model, "gpt-5.6-luna");
+  assert.equal(parsedArgs.opts["reveal-holdout"], true);
 });

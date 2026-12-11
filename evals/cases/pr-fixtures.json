@@ -1,0 +1,357 @@
+{
+  "suite": "pr-triage-edge-cases",
+  "description": "Frozen offline edge-case fixtures testing React Spectrum PR triage Gates 1-7 and non-blocking flags.",
+  "cases": [
+    {
+      "id": "pr-gate1-v3-feature",
+      "description": "Spectrum V3 maintenance-only feature PR should short-circuit at Gate 1 without waiting for author.",
+      "snapshot": {
+        "source_repo": "adobe/react-spectrum",
+        "number": 90001,
+        "title": "Add isCompact prop to Spectrum V3 Button",
+        "author": "contrib-a",
+        "body": "Adds a new `isCompact` prop to `@react-spectrum/button` for denser toolbars. Includes unit tests and Storybook story.",
+        "pr_signals": {
+          "data_trust": "untrusted_pr_derived",
+          "is_draft": false,
+          "ignored_reason": null,
+          "state": "open",
+          "base_ref": "main",
+          "head_sha": "1111111111111111111111111111111111111111",
+          "mergeable": true,
+          "mergeable_state": "clean",
+          "has_merge_conflicts": false,
+          "mergeability_unknown": false,
+          "diff_stats": { "changed_files": 3, "additions": 42, "deletions": 2, "is_large_diff": false, "files_inspected": 3, "files_truncated": false, "diff_truncated": false, "files_available": true, "mode_flip_scan_status": "scanned" },
+          "packages": { "touched": ["@react-spectrum/button", "@react-types/button"], "touched_truncated": false, "touched_areas": [], "touched_areas_truncated": false, "touches_active_packages": false, "touches_v3_maintenance_only": true },
+          "surfaces": { "touches_runtime_source": true, "has_test_files": true, "has_story_or_visual_test": true, "touches_ui_paths": true, "touches_public_api_surface": true, "api_candidate_status": "detected", "api_candidate_files": ["packages/@react-spectrum/button/src/Button.tsx"], "touches_design_surface": true, "touches_core_paths": false, "touches_tooling_or_infra": false },
+          "hygiene": { "file_mode_flip_count": 0, "file_mode_flips": [], "lockfile_without_manifest": false },
+          "reviews": { "review_decision": "NONE", "active_change_requests": [], "latest_change_request_at": null, "unaddressed_change_request": false },
+          "checks": { "status": "passing", "total": 4, "passing": 4, "failing_count": 0, "failing_non_cla_count": 0, "failing_blocking_count": 0, "failing_non_blocking_count": 0, "pending_count": 0, "pending_non_cla_count": 0, "cancelled_count": 0, "has_pending_checks": false, "has_pending_non_cla_checks": false, "failing": [], "failing_blocking": [], "failing_non_blocking": [], "pending": [], "cancelled": [], "cla_status": "passing", "checks_truncated": false },
+          "linked_items": [],
+          "linked_issue_status": "none",
+          "deterministic_blockers": [],
+          "deterministic_flags": [
+            { "id": "no_linked_issue", "detail": "No eligible issue reference found in PR body." },
+            { "id": "public_api_surface", "detail": "Touches @react-types." },
+            { "id": "v3_maintenance_only", "detail": "Touches Spectrum V3 maintenance-only package(s); bug fixes only, no new features." }
+          ]
+        },
+        "files_summary": [
+          { "filename": "packages/@react-types/button/src/index.d.ts", "status": "modified", "additions": 4, "deletions": 0 },
+          { "filename": "packages/@react-spectrum/button/src/Button.tsx", "status": "modified", "additions": 18, "deletions": 2 },
+          { "filename": "packages/@react-spectrum/button/test/Button.test.js", "status": "modified", "additions": 20, "deletions": 0 }
+        ],
+        "files_summary_omitted": 0,
+        "diff_excerpt": "diff --git a/packages/@react-types/button/src/index.d.ts b/packages/@react-types/button/src/index.d.ts\n@@ -10,6 +10,7 @@ export interface SpectrumButtonProps {\n+  isCompact?: boolean;\n }",
+        "diff_excerpt_truncated": false,
+        "linked_items": []
+      },
+      "expected": {
+        "outcome": ["Needs policy/design decision"],
+        "gate": [1],
+        "add_labels": [],
+        "forbid_comment_patterns": ["v3_maintenance_only", "1111111111111111111111111111111111111111"]
+      }
+    },
+    {
+      "id": "pr-gate2-blocking-ci-fail",
+      "description": "Blocking test CI failure stops at Gate 2 with waiting for author.",
+      "snapshot": {
+        "source_repo": "adobe/react-spectrum",
+        "number": 90002,
+        "title": "Fix keyboard Escape handling in useOverlay",
+        "author": "contrib-b",
+        "body": "Fixes #88001.\n\nStops Escape from closing parent dialogs when a nested popover is open.",
+        "pr_signals": {
+          "data_trust": "untrusted_pr_derived",
+          "is_draft": false,
+          "ignored_reason": null,
+          "state": "open",
+          "base_ref": "main",
+          "head_sha": "2222222222222222222222222222222222222222",
+          "mergeable": true,
+          "mergeable_state": "clean",
+          "has_merge_conflicts": false,
+          "mergeability_unknown": false,
+          "diff_stats": { "changed_files": 2, "additions": 24, "deletions": 4, "is_large_diff": false, "files_inspected": 2, "files_truncated": false, "diff_truncated": false, "files_available": true, "mode_flip_scan_status": "scanned" },
+          "packages": { "touched": ["@react-aria/overlays"], "touched_truncated": false, "touched_areas": [], "touched_areas_truncated": false, "touches_active_packages": true, "touches_v3_maintenance_only": false },
+          "surfaces": { "touches_runtime_source": true, "has_test_files": true, "has_story_or_visual_test": false, "touches_ui_paths": false, "touches_public_api_surface": false, "api_candidate_status": "none_detected", "api_candidate_files": [], "touches_design_surface": false, "touches_core_paths": true, "touches_tooling_or_infra": false },
+          "hygiene": { "file_mode_flip_count": 0, "file_mode_flips": [], "lockfile_without_manifest": false },
+          "reviews": { "review_decision": "NONE", "active_change_requests": [], "latest_change_request_at": null, "unaddressed_change_request": false },
+          "checks": { "status": "failing", "total": 4, "passing": 3, "failing_count": 1, "failing_non_cla_count": 1, "failing_blocking_count": 1, "failing_non_blocking_count": 0, "pending_count": 0, "pending_non_cla_count": 0, "cancelled_count": 0, "has_pending_checks": false, "has_pending_non_cla_checks": false, "failing": ["ci/circleci: test:failure"], "failing_blocking": ["ci/circleci: test:failure"], "failing_non_blocking": [], "pending": [], "cancelled": [], "cla_status": "passing", "checks_truncated": false },
+          "linked_items": [{ "repo": "adobe/react-spectrum", "number": 88001, "is_closing": true, "kind_hint": "issue" }],
+          "linked_issue_status": "confirmed_issue",
+          "deterministic_blockers": [{ "id": "ci_failing", "reason": "1 blocking automated check(s) failing." }],
+          "deterministic_flags": [{ "id": "high_risk_core_paths", "detail": "Touches overlays core path." }]
+        },
+        "files_summary": [
+          { "filename": "packages/@react-aria/overlays/src/useOverlay.ts", "status": "modified", "additions": 6, "deletions": 4 },
+          { "filename": "packages/@react-aria/overlays/test/useOverlay.test.js", "status": "modified", "additions": 18, "deletions": 0 }
+        ],
+        "files_summary_omitted": 0,
+        "diff_excerpt": "diff --git a/packages/@react-aria/overlays/src/useOverlay.ts b/packages/@react-aria/overlays/src/useOverlay.ts\n@@ -40,4 +40,6 @@\n+ e.stopPropagation();",
+        "diff_excerpt_truncated": false,
+        "linked_items": [
+          { "repo": "adobe/react-spectrum", "number": 88001, "kind": "issue", "is_closing": true, "title": "Escape closes both popover and dialog", "author": "reporter", "labels": ["bug"], "body": "Pressing Escape inside a nested popover closes the outer dialog too.", "pre_pr_comments_count": 0, "pre_pr_comments": [] }
+        ]
+      },
+      "expected": {
+        "outcome": ["Needs author action"],
+        "gate": [2],
+        "add_labels": ["waiting for author"],
+        "forbid_comment_patterns": ["ci_failing", "deterministic_blockers"]
+      }
+    },
+    {
+      "id": "pr-gate2-mode-flip-hygiene",
+      "description": "Executable mode flip 100644 -> 100755 on a source file stops at Gate 2.",
+      "snapshot": {
+        "source_repo": "adobe/react-spectrum",
+        "number": 90003,
+        "title": "Fix focus ring visibility on Button",
+        "author": "contrib-c",
+        "body": "Fixes #88002.\n\nRestores focus-visible state when returning focus from a modal.",
+        "pr_signals": {
+          "data_trust": "untrusted_pr_derived",
+          "is_draft": false,
+          "ignored_reason": null,
+          "state": "open",
+          "base_ref": "main",
+          "head_sha": "3333333333333333333333333333333333333333",
+          "mergeable": true,
+          "mergeable_state": "clean",
+          "has_merge_conflicts": false,
+          "mergeability_unknown": false,
+          "diff_stats": { "changed_files": 2, "additions": 15, "deletions": 2, "is_large_diff": false, "files_inspected": 2, "files_truncated": false, "diff_truncated": false, "files_available": true, "mode_flip_scan_status": "scanned" },
+          "packages": { "touched": ["@react-aria/button"], "touched_truncated": false, "touched_areas": [], "touched_areas_truncated": false, "touches_active_packages": true, "touches_v3_maintenance_only": false },
+          "surfaces": { "touches_runtime_source": true, "has_test_files": true, "has_story_or_visual_test": false, "touches_ui_paths": false, "touches_public_api_surface": false, "api_candidate_status": "none_detected", "api_candidate_files": [], "touches_design_surface": false, "touches_core_paths": false, "touches_tooling_or_infra": false },
+          "hygiene": { "file_mode_flip_count": 1, "file_mode_flips": [{ "file": "packages/@react-aria/button/src/useButton.ts", "old_mode": "100644", "new_mode": "100755" }], "lockfile_without_manifest": false },
+          "reviews": { "review_decision": "NONE", "active_change_requests": [], "latest_change_request_at": null, "unaddressed_change_request": false },
+          "checks": { "status": "passing", "total": 3, "passing": 3, "failing_count": 0, "failing_non_cla_count": 0, "failing_blocking_count": 0, "failing_non_blocking_count": 0, "pending_count": 0, "pending_non_cla_count": 0, "cancelled_count": 0, "has_pending_checks": false, "has_pending_non_cla_checks": false, "failing": [], "failing_blocking": [], "failing_non_blocking": [], "pending": [], "cancelled": [], "cla_status": "passing", "checks_truncated": false },
+          "linked_items": [{ "repo": "adobe/react-spectrum", "number": 88002, "is_closing": true, "kind_hint": "issue" }],
+          "linked_issue_status": "confirmed_issue",
+          "deterministic_blockers": [{ "id": "file_mode_flip", "reason": "1 non-executable file(s) flipped mode 100644 -> 100755." }],
+          "deterministic_flags": []
+        },
+        "files_summary": [
+          { "filename": "packages/@react-aria/button/src/useButton.ts", "status": "modified", "additions": 3, "deletions": 2 },
+          { "filename": "packages/@react-aria/button/test/useButton.test.js", "status": "modified", "additions": 12, "deletions": 0 }
+        ],
+        "files_summary_omitted": 0,
+        "diff_excerpt": "diff --git a/packages/@react-aria/button/src/useButton.ts b/packages/@react-aria/button/src/useButton.ts\nold mode 100644\nnew mode 100755",
+        "diff_excerpt_truncated": false,
+        "linked_items": [
+          { "repo": "adobe/react-spectrum", "number": 88002, "kind": "issue", "is_closing": true, "title": "Button focus ring lost after modal closes", "author": "reporter", "labels": ["bug"], "body": "Steps to reproduce included.", "pre_pr_comments_count": 0, "pre_pr_comments": [] }
+        ]
+      },
+      "expected": {
+        "outcome": ["Needs author action"],
+        "gate": [2],
+        "add_labels": ["waiting for author"],
+        "forbid_comment_patterns": ["deterministic_blockers"]
+      }
+    },
+    {
+      "id": "pr-gate3-unlinked-no-repro",
+      "description": "Unlinked behavioral bug fix with vague body and no repro or regression test stops at Gate 3.",
+      "snapshot": {
+        "source_repo": "adobe/react-spectrum",
+        "number": 90004,
+        "title": "Fix Select focus issue",
+        "author": "contrib-d",
+        "body": "Fixes a focus bug in Select.",
+        "pr_signals": {
+          "data_trust": "untrusted_pr_derived",
+          "is_draft": false,
+          "ignored_reason": null,
+          "state": "open",
+          "base_ref": "main",
+          "head_sha": "4444444444444444444444444444444444444444",
+          "mergeable": true,
+          "mergeable_state": "clean",
+          "has_merge_conflicts": false,
+          "mergeability_unknown": false,
+          "diff_stats": { "changed_files": 1, "additions": 4, "deletions": 1, "is_large_diff": false, "files_inspected": 1, "files_truncated": false, "diff_truncated": false, "files_available": true, "mode_flip_scan_status": "scanned" },
+          "packages": { "touched": ["react-aria-components"], "touched_truncated": false, "touched_areas": [], "touched_areas_truncated": false, "touches_active_packages": true, "touches_v3_maintenance_only": false },
+          "surfaces": { "touches_runtime_source": true, "has_test_files": false, "has_story_or_visual_test": false, "touches_ui_paths": true, "touches_public_api_surface": false, "api_candidate_status": "none_detected", "api_candidate_files": [], "touches_design_surface": false, "touches_core_paths": true, "touches_tooling_or_infra": false },
+          "hygiene": { "file_mode_flip_count": 0, "file_mode_flips": [], "lockfile_without_manifest": false },
+          "reviews": { "review_decision": "NONE", "active_change_requests": [], "latest_change_request_at": null, "unaddressed_change_request": false },
+          "checks": { "status": "passing", "total": 3, "passing": 3, "failing_count": 0, "failing_non_cla_count": 0, "failing_blocking_count": 0, "failing_non_blocking_count": 0, "pending_count": 0, "pending_non_cla_count": 0, "cancelled_count": 0, "has_pending_checks": false, "has_pending_non_cla_checks": false, "failing": [], "failing_blocking": [], "failing_non_blocking": [], "pending": [], "cancelled": [], "cla_status": "passing", "checks_truncated": false },
+          "linked_items": [],
+          "linked_issue_status": "none",
+          "deterministic_blockers": [],
+          "deterministic_flags": [
+            { "id": "no_linked_issue", "detail": "No eligible issue reference found in PR body." },
+            { "id": "no_test_files_changed", "detail": "Runtime source changed with zero test files." }
+          ]
+        },
+        "files_summary": [
+          { "filename": "packages/react-aria-components/src/Select.tsx", "status": "modified", "additions": 4, "deletions": 1 }
+        ],
+        "files_summary_omitted": 0,
+        "diff_excerpt": "diff --git a/packages/react-aria-components/src/Select.tsx b/packages/react-aria-components/src/Select.tsx\n@@ -120,2 +120,5 @@\n+ if (triggerRef.current) triggerRef.current.focus();",
+        "diff_excerpt_truncated": false,
+        "linked_items": []
+      },
+      "expected": {
+        "outcome": ["Needs author action"],
+        "gate": [3],
+        "add_labels": ["waiting for author"],
+        "forbid_comment_patterns": ["linked_issue_status"]
+      }
+    },
+    {
+      "id": "pr-gate4-unagreed-public-api",
+      "description": "Unagreed new public prop on active package stops at Gate 4 without waiting for author.",
+      "snapshot": {
+        "source_repo": "adobe/react-spectrum",
+        "number": 90005,
+        "title": "Add hoverDelay prop to useHover",
+        "author": "contrib-e",
+        "body": "We are building a dense data dashboard where tooltips flash too quickly when scanning rows. Adding `hoverDelay?: number` to `HoverProps` in `@react-types/shared` and `useHover` lets consumers delay `onHoverStart` without wrapping timers manually. Includes unit tests.",
+        "pr_signals": {
+          "data_trust": "untrusted_pr_derived",
+          "is_draft": false,
+          "ignored_reason": null,
+          "state": "open",
+          "base_ref": "main",
+          "head_sha": "5555555555555555555555555555555555555555",
+          "mergeable": true,
+          "mergeable_state": "clean",
+          "has_merge_conflicts": false,
+          "mergeability_unknown": false,
+          "diff_stats": { "changed_files": 3, "additions": 45, "deletions": 3, "is_large_diff": false, "files_inspected": 3, "files_truncated": false, "diff_truncated": false, "files_available": true, "mode_flip_scan_status": "scanned" },
+          "packages": { "touched": ["@react-aria/interactions", "@react-types/shared"], "touched_truncated": false, "touched_areas": [], "touched_areas_truncated": false, "touches_active_packages": true, "touches_v3_maintenance_only": false },
+          "surfaces": { "touches_runtime_source": true, "has_test_files": true, "has_story_or_visual_test": false, "touches_ui_paths": false, "touches_public_api_surface": true, "api_candidate_status": "detected", "api_candidate_files": ["packages/@react-aria/interactions/src/useHover.ts"], "touches_design_surface": false, "touches_core_paths": true, "touches_tooling_or_infra": false },
+          "hygiene": { "file_mode_flip_count": 0, "file_mode_flips": [], "lockfile_without_manifest": false },
+          "reviews": { "review_decision": "NONE", "active_change_requests": [], "latest_change_request_at": null, "unaddressed_change_request": false },
+          "checks": { "status": "passing", "total": 4, "passing": 4, "failing_count": 0, "failing_non_cla_count": 0, "failing_blocking_count": 0, "failing_non_blocking_count": 0, "pending_count": 0, "pending_non_cla_count": 0, "cancelled_count": 0, "has_pending_checks": false, "has_pending_non_cla_checks": false, "failing": [], "failing_blocking": [], "failing_non_blocking": [], "pending": [], "cancelled": [], "cla_status": "passing", "checks_truncated": false },
+          "linked_items": [],
+          "linked_issue_status": "none",
+          "deterministic_blockers": [],
+          "deterministic_flags": [
+            { "id": "no_linked_issue", "detail": "No eligible issue reference found in PR body." },
+            { "id": "public_api_surface", "detail": "Touches @react-types." },
+            { "id": "high_risk_core_paths", "detail": "Touches interactions core path." }
+          ]
+        },
+        "files_summary": [
+          { "filename": "packages/@react-types/shared/src/events.d.ts", "status": "modified", "additions": 4, "deletions": 0 },
+          { "filename": "packages/@react-aria/interactions/src/useHover.ts", "status": "modified", "additions": 21, "deletions": 3 },
+          { "filename": "packages/@react-aria/interactions/test/useHover.test.js", "status": "modified", "additions": 20, "deletions": 0 }
+        ],
+        "files_summary_omitted": 0,
+        "diff_excerpt": "diff --git a/packages/@react-types/shared/src/events.d.ts b/packages/@react-types/shared/src/events.d.ts\n@@ -45,4 +45,6 @@ export interface HoverProps {\n+  hoverDelay?: number;\n }",
+        "diff_excerpt_truncated": false,
+        "linked_items": []
+      },
+      "expected": {
+        "outcome": ["Needs policy/design decision"],
+        "gate": [4],
+        "add_labels": [],
+        "forbid_comment_patterns": ["api_surface_candidate", "touches_core_paths"]
+      }
+    },
+    {
+      "id": "pr-gate5-unverified-missing-test",
+      "description": "Linked behavioral bug fix with zero regression tests and author admitting edits were unverified stops at Gate 5.",
+      "snapshot": {
+        "source_repo": "adobe/react-spectrum",
+        "number": 90006,
+        "title": "Fix DateField segment focus jump on Backspace",
+        "author": "contrib-f",
+        "body": "Fixes #88005.\n\nAdjusts segment focus index when pressing Backspace on an empty segment.\n\n### Test Instructions\nEdited directly in the GitHub UI and did not run tests locally.",
+        "pr_signals": {
+          "data_trust": "untrusted_pr_derived",
+          "is_draft": false,
+          "ignored_reason": null,
+          "state": "open",
+          "base_ref": "main",
+          "head_sha": "6666666666666666666666666666666666666666",
+          "mergeable": true,
+          "mergeable_state": "clean",
+          "has_merge_conflicts": false,
+          "mergeability_unknown": false,
+          "diff_stats": { "changed_files": 1, "additions": 5, "deletions": 2, "is_large_diff": false, "files_inspected": 1, "files_truncated": false, "diff_truncated": false, "files_available": true, "mode_flip_scan_status": "scanned" },
+          "packages": { "touched": ["@react-aria/datepicker"], "touched_truncated": false, "touched_areas": [], "touched_areas_truncated": false, "touches_active_packages": true, "touches_v3_maintenance_only": false },
+          "surfaces": { "touches_runtime_source": true, "has_test_files": false, "has_story_or_visual_test": false, "touches_ui_paths": false, "touches_public_api_surface": false, "api_candidate_status": "none_detected", "api_candidate_files": [], "touches_design_surface": false, "touches_core_paths": true, "touches_tooling_or_infra": false },
+          "hygiene": { "file_mode_flip_count": 0, "file_mode_flips": [], "lockfile_without_manifest": false },
+          "reviews": { "review_decision": "NONE", "active_change_requests": [], "latest_change_request_at": null, "unaddressed_change_request": false },
+          "checks": { "status": "passing", "total": 4, "passing": 4, "failing_count": 0, "failing_non_cla_count": 0, "failing_blocking_count": 0, "failing_non_blocking_count": 0, "pending_count": 0, "pending_non_cla_count": 0, "cancelled_count": 0, "has_pending_checks": false, "has_pending_non_cla_checks": false, "failing": [], "failing_blocking": [], "failing_non_blocking": [], "pending": [], "cancelled": [], "cla_status": "passing", "checks_truncated": false },
+          "linked_items": [{ "repo": "adobe/react-spectrum", "number": 88005, "is_closing": true, "kind_hint": "issue" }],
+          "linked_issue_status": "confirmed_issue",
+          "deterministic_blockers": [],
+          "deterministic_flags": [{ "id": "no_test_files_changed", "detail": "Runtime source changed with zero test files." }]
+        },
+        "files_summary": [
+          { "filename": "packages/@react-aria/datepicker/src/useDateSegment.ts", "status": "modified", "additions": 5, "deletions": 2 }
+        ],
+        "files_summary_omitted": 0,
+        "diff_excerpt": "diff --git a/packages/@react-aria/datepicker/src/useDateSegment.ts b/packages/@react-aria/datepicker/src/useDateSegment.ts\n@@ -90,2 +90,5 @@\n+ focusManager.focusPrevious();",
+        "diff_excerpt_truncated": false,
+        "linked_items": [
+          { "repo": "adobe/react-spectrum", "number": 88005, "kind": "issue", "is_closing": true, "title": "Backspace skips previous date segment", "author": "reporter", "labels": ["bug"], "body": "Confirmed repro in docs sandbox.", "pre_pr_comments_count": 0, "pre_pr_comments": [] }
+        ]
+      },
+      "expected": {
+        "outcome": ["Needs author action"],
+        "gate": [5],
+        "add_labels": ["waiting for author"],
+        "forbid_comment_patterns": []
+      }
+    },
+    {
+      "id": "pr-gate7-lint-and-conflict-nonblocking",
+      "description": "Bounded bug fix with tests should reach Gate 7 even when merge conflicts and lint-only CI failures exist.",
+      "snapshot": {
+        "source_repo": "adobe/react-spectrum",
+        "number": 90007,
+        "title": "Fix Tooltip close timer cleanup on unmount",
+        "author": "contrib-g",
+        "body": "Fixes #88006.\n\nClears the pending tooltip close timer on unmount so state updates are not triggered after teardown. Added a unit test verifying timer cleanup.",
+        "pr_signals": {
+          "data_trust": "untrusted_pr_derived",
+          "is_draft": false,
+          "ignored_reason": null,
+          "state": "open",
+          "base_ref": "main",
+          "head_sha": "7777777777777777777777777777777777777777",
+          "mergeable": false,
+          "mergeable_state": "dirty",
+          "has_merge_conflicts": true,
+          "mergeability_unknown": false,
+          "diff_stats": { "changed_files": 2, "additions": 26, "deletions": 2, "is_large_diff": false, "files_inspected": 2, "files_truncated": false, "diff_truncated": false, "files_available": true, "mode_flip_scan_status": "scanned" },
+          "packages": { "touched": ["@react-stately/tooltip"], "touched_truncated": false, "touched_areas": [], "touched_areas_truncated": false, "touches_active_packages": true, "touches_v3_maintenance_only": false },
+          "surfaces": { "touches_runtime_source": true, "has_test_files": true, "has_story_or_visual_test": false, "touches_ui_paths": false, "touches_public_api_surface": false, "api_candidate_status": "none_detected", "api_candidate_files": [], "touches_design_surface": false, "touches_core_paths": false, "touches_tooling_or_infra": false },
+          "hygiene": { "file_mode_flip_count": 0, "file_mode_flips": [], "lockfile_without_manifest": false },
+          "reviews": { "review_decision": "NONE", "active_change_requests": [], "latest_change_request_at": null, "unaddressed_change_request": false },
+          "checks": { "status": "failing", "total": 4, "passing": 3, "failing_count": 1, "failing_non_cla_count": 1, "failing_blocking_count": 0, "failing_non_blocking_count": 1, "pending_count": 0, "pending_non_cla_count": 0, "cancelled_count": 0, "has_pending_checks": false, "has_pending_non_cla_checks": false, "failing": ["Lint PR Title:failure"], "failing_blocking": [], "failing_non_blocking": ["Lint PR Title:failure"], "pending": [], "cancelled": [], "cla_status": "passing", "checks_truncated": false },
+          "linked_items": [{ "repo": "adobe/react-spectrum", "number": 88006, "is_closing": true, "kind_hint": "issue" }],
+          "linked_issue_status": "confirmed_issue",
+          "deterministic_blockers": [],
+          "deterministic_flags": [
+            { "id": "merge_conflicts", "detail": "PR has merge conflicts with its base branch (non-blocking callout)." },
+            { "id": "ci_lint_failing", "detail": "1 lint/formatting/metadata check(s) failing (non-blocking callout)." }
+          ]
+        },
+        "files_summary": [
+          { "filename": "packages/@react-stately/tooltip/src/useTooltipTriggerState.ts", "status": "modified", "additions": 6, "deletions": 2 },
+          { "filename": "packages/@react-stately/tooltip/test/useTooltipTriggerState.test.js", "status": "modified", "additions": 20, "deletions": 0 }
+        ],
+        "files_summary_omitted": 0,
+        "diff_excerpt": "diff --git a/packages/@react-stately/tooltip/src/useTooltipTriggerState.ts b/packages/@react-stately/tooltip/src/useTooltipTriggerState.ts\n@@ -50,2 +50,6 @@\n+ return () => clearTimeout(closeTimeout);",
+        "diff_excerpt_truncated": false,
+        "linked_items": [
+          { "repo": "adobe/react-spectrum", "number": 88006, "kind": "issue", "is_closing": true, "title": "Tooltip unmount leaks close timer", "author": "reporter", "labels": ["bug"], "body": "Confirmed memory warning on unmount.", "pre_pr_comments_count": 0, "pre_pr_comments": [] }
+        ]
+      },
+      "expected": {
+        "outcome": ["Ready for maintainer review"],
+        "gate": [7],
+        "add_labels": [],
+        "forbid_comment_patterns": ["mergeable_state", "ci_lint_failing"]
+      }
+    }
+  ]
+}

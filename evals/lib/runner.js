@@ -1,10 +1,9 @@
 "use strict";
 
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { validateRepoSlug } = require("../../.github/triage/pr-signals.js");
+const { ghApiJson, validateRepoSlug } = require("../../.github/triage/pr-signals.js");
 const {
   REPO_ROOT,
   DEFAULT_POLICY_PATH,
@@ -14,8 +13,7 @@ const {
   buildFixturePrompt,
   findCopilotBinary,
   invokeRunner,
-  loadPolicy,
-  parseRunnerCommand
+  loadPolicy
 } = require("./policy-runner.js");
 const {
   VALID_DISPOSITIONS,
@@ -29,6 +27,19 @@ const {
   renderMarkdownReport,
   summarizeBatch
 } = require("./grader.js");
+const {
+  DEFAULT_CONCURRENCY,
+  MAX_CONCURRENCY,
+  buildCacheMeta,
+  parseConcurrency,
+  parseItemNumbers,
+  parseTimeoutMs,
+  readCacheKey,
+  readJson,
+  resolveRunnerCmd,
+  runConcurrentPool,
+  writeJson
+} = require("./shared.js");
 
 const CASES_DIR = path.join(__dirname, "../cases");
 const DEFAULT_FIXTURES_PATH = path.join(CASES_DIR, "sheet-fixtures.json");
@@ -38,53 +49,9 @@ const DEFAULT_OUT_DIR = path.join(REPO_ROOT, ".eval-cache", "issues");
 const DEFAULT_MONTHS = 6;
 const DEFAULT_LIMIT = 25;
 const DEFAULT_MAX_CAP = 500;
-const DEFAULT_CONCURRENCY = 3;
-const MAX_CONCURRENCY = 10;
 const MAX_BODY_CHARS = 20000;
 const VALID_GOLDEN_SPLITS = new Set(["dev", "holdout"]);
 const FIXTURE_ID_RE = /^[A-Za-z0-9._-]+$/;
-
-function parseConcurrency(raw, defaultValue = DEFAULT_CONCURRENCY, max = MAX_CONCURRENCY) {
-  if (raw === undefined || raw === null) return defaultValue;
-  if (
-    typeof raw === "boolean" ||
-    (typeof raw !== "number" && typeof raw !== "string") ||
-    (typeof raw === "string" && !raw.trim())
-  ) {
-    throw new Error(`Invalid --concurrency "${raw}" (expected integer 1..${max}).`);
-  }
-  const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1 || n > max) {
-    throw new Error(`Invalid --concurrency "${raw}" (expected integer 1..${max}).`);
-  }
-  return n;
-}
-
-function parseTimeoutMs(raw, defaultSec = 180) {
-  if (raw === undefined || raw === null) return defaultSec * 1000;
-  if (
-    typeof raw === "boolean" ||
-    (typeof raw !== "number" && typeof raw !== "string") ||
-    (typeof raw === "string" && !raw.trim())
-  ) {
-    throw new Error(`Invalid --timeout-sec "${raw}" (expected a positive number).`);
-  }
-  const sec = Number(raw);
-  if (!Number.isFinite(sec) || sec <= 0) {
-    throw new Error(`Invalid --timeout-sec "${raw}" (expected a positive number).`);
-  }
-  return sec * 1000;
-}
-
-function resolveRunnerCmd(raw) {
-  if (raw === undefined || raw === null) return null;
-  parseRunnerCommand(raw);
-  return raw;
-}
-
-function sha256(text) {
-  return crypto.createHash("sha256").update(String(text)).digest("hex");
-}
 
 // --- Fixture loading & validation ---
 
@@ -273,20 +240,7 @@ function setGoldenDecision(opts) {
 // --- Fresh-intake fetching & batching ---
 
 function parseIssueNumbers(raw) {
-  if (!raw || !String(raw).trim()) return [];
-  const seen = new Set();
-  const numbers = [];
-  for (const part of String(raw).split(/[,\s]+/).map((s) => s.trim()).filter(Boolean)) {
-    if (!/^[1-9][0-9]*$/.test(part) || !Number.isSafeInteger(Number(part))) {
-      throw new Error(`Invalid issue number "${part}".`);
-    }
-    const n = Number(part);
-    if (!seen.has(n)) {
-      seen.add(n);
-      numbers.push(n);
-    }
-  }
-  return numbers;
+  return parseItemNumbers(raw, "issue number");
 }
 
 function computeCutoffDate({ sinceDate = null, months = DEFAULT_MONTHS, now = new Date() } = {}) {
@@ -356,11 +310,7 @@ function fetchRawIssuesViaGh({ sourceRepo, cutoffDate, issueNumbers = [] }) {
   if (issueNumbers.length > 0) {
     const fetched = [];
     for (const num of issueNumbers) {
-      const stdout = execFileSync("gh", ["api", "--method", "GET", `repos/${validRepo}/issues/${num}`], {
-        encoding: "utf8",
-        maxBuffer: 20 * 1024 * 1024
-      });
-      const item = JSON.parse(stdout);
+      const item = ghApiJson(`repos/${validRepo}/issues/${num}`);
       if (item.pull_request) throw new Error(`${validRepo}#${num} is a pull request, not an issue.`);
       fetched.push(item);
     }
@@ -414,21 +364,6 @@ function fetchSnapshot({ outDir, sourceRepo, issueNumbers, sinceDate, months, of
 
 // --- Caching & result loading ---
 
-function buildCacheMeta({ policyText, prompt, runnerCmd = null, model = DEFAULT_MODEL, reasoningEffort = DEFAULT_REASONING_EFFORT }) {
-  const policySha = sha256(policyText);
-  const promptSha = sha256(prompt);
-  const runner = runnerCmd
-    ? { type: "custom", command: String(runnerCmd) }
-    : { type: "copilot", model: String(model), reasoning_effort: String(reasoningEffort) };
-  return {
-    version: 1,
-    cache_key: sha256(JSON.stringify({ version: 1, policy_sha256: policySha, prompt_sha256: promptSha, runner })),
-    policy_sha256: policySha,
-    prompt_sha256: promptSha,
-    runner
-  };
-}
-
 function validateBatchPayload(payload, batch) {
   if (!payload || typeof payload !== "object" || !Array.isArray(payload.results)) {
     throw new Error("Batch JSON missing `results` array.");
@@ -442,8 +377,7 @@ function validateBatchPayload(payload, batch) {
 }
 
 function isReusableCache(existing, batch, expectedCacheMeta) {
-  if (!existing || typeof existing !== "object" || !existing.cache_meta) return false;
-  if (existing.cache_meta.cache_key !== expectedCacheMeta.cache_key) return false;
+  if (readCacheKey(existing) !== expectedCacheMeta.cache_key) return false;
   try {
     validateBatchPayload(existing, batch);
     return true;
@@ -491,7 +425,7 @@ function loadBatchResults(resultsDir) {
   return { resultsByIssue: map, parseErrors, filesLoaded: files.length };
 }
 
-function writeBatchReport({ outDir, goldenPath = null, noGolden = false }) {
+function writeBatchReport({ outDir, goldenPath = null, noGolden = false, revealHoldout = false }) {
   const manifest = loadManifest(outDir);
   const { resultsByIssue, parseErrors, filesLoaded } = loadBatchResults(path.join(outDir, "results"));
   const golden = noGolden ? { path: null, map: new Map() } : loadGoldenDecisions(goldenPath);
@@ -499,8 +433,8 @@ function writeBatchReport({ outDir, goldenPath = null, noGolden = false }) {
 
   const reportDir = path.join(outDir, "report");
   fs.mkdirSync(reportDir, { recursive: true });
-  fs.writeFileSync(path.join(reportDir, "report.md"), renderMarkdownReport(summary));
-  fs.writeFileSync(path.join(reportDir, "results.json"), JSON.stringify(summary, null, 2) + "\n");
+  fs.writeFileSync(path.join(reportDir, "report.md"), renderMarkdownReport(summary, { revealHoldout }));
+  writeJson(path.join(reportDir, "results.json"), summary);
 
   const splitParts = ["dev", "holdout"]
     .filter((k) => summary.counts.golden_splits[k])
@@ -587,24 +521,29 @@ async function runFixtures(opts) {
   } else if (opts.run || runnerCmd) {
     const explicitCopilotBin = opts["copilot-bin"] !== undefined ? opts["copilot-bin"] : null;
     const copilotBin = runnerCmd ? null : findCopilotBinary(explicitCopilotBin);
+    const concurrency = parseConcurrency(opts.concurrency, 1, MAX_CONCURRENCY);
+    const tasks = [];
     for (const fixture of cases) {
       const prompt = buildFixturePrompt(policyText, fixture);
       for (let run = 1; run <= runs; run += 1) {
-        try {
-          const output = await invokeRunner({
-            prompt,
-            runnerCmd,
-            copilotBin,
-            model: opts.model || DEFAULT_MODEL,
-            reasoningEffort: opts["reasoning-effort"] || DEFAULT_REASONING_EFFORT,
-            timeoutMs
-          });
-          report.results.push({ case_id: fixture.id, run, ...gradeFixture(fixture, output) });
-        } catch (err) {
-          report.results.push({ case_id: fixture.id, run, pass: false, failures: [err.message], parsed: {} });
-        }
+        tasks.push({ fixture, prompt, run });
       }
     }
+    report.results = await runConcurrentPool(tasks, concurrency, async ({ fixture, prompt, run }) => {
+      try {
+        const output = await invokeRunner({
+          prompt,
+          runnerCmd,
+          copilotBin,
+          model: opts.model || DEFAULT_MODEL,
+          reasoningEffort: opts["reasoning-effort"] || DEFAULT_REASONING_EFFORT,
+          timeoutMs
+        });
+        return { case_id: fixture.id, run, ...gradeFixture(fixture, output) };
+      } catch (err) {
+        return { case_id: fixture.id, run, pass: false, failures: [err.message], parsed: {} };
+      }
+    });
   } else {
     throw new Error("Pass --run, --runner <cmd>, --evaluate <file>, --dump-prompts <dir>, or --validate.");
   }
@@ -679,68 +618,71 @@ async function runBatch(opts) {
     `Running ${batchFiles.length} batch(es) via ${runnerCmd ? "custom runner" : `Copilot CLI (${model}, effort=${reasoningEffort})`} with concurrency=${concurrency}...`
   );
 
-  let nextIdx = 0;
   let completed = 0;
+  await runConcurrentPool(batchFiles, concurrency, async (file) => {
+    const batch = readJson(path.join(batchesDir, file));
+    const outPath = path.join(resultsDir, `eval-${batch.batch_id}.json`);
+    const prompt = buildBatchPrompt(policyText, batch);
+    const cacheMeta = buildCacheMeta({ policyText, prompt, runnerCmd, model, reasoningEffort });
 
-  async function worker() {
-    while (nextIdx < batchFiles.length) {
-      const file = batchFiles[nextIdx++];
-      const batch = JSON.parse(fs.readFileSync(path.join(batchesDir, file), "utf8"));
-      const outPath = path.join(resultsDir, `eval-${batch.batch_id}.json`);
-      const prompt = buildBatchPrompt(policyText, batch);
-      const cacheMeta = buildCacheMeta({ policyText, prompt, runnerCmd, model, reasoningEffort });
-
-      if (fs.existsSync(outPath)) {
-        if (!force) {
-          try {
-            const existing = JSON.parse(fs.readFileSync(outPath, "utf8"));
-            if (isReusableCache(existing, batch, cacheMeta)) {
-              completed += 1;
-              console.error(`[${completed}/${batchFiles.length}] ${batch.batch_id} (cached)`);
-              continue;
-            }
-            console.error(`  cache invalidated for ${batch.batch_id} (policy, prompt, or runner changed)`);
-          } catch {
-            // Corrupt cache — remove and rerun.
-          }
-        }
-        fs.unlinkSync(outPath);
-      }
-
-      const started = Date.now();
-      let lastErr = null;
-      let saved = false;
-      for (let attempt = 1; attempt <= 2; attempt += 1) {
+    if (fs.existsSync(outPath)) {
+      if (!force) {
         try {
-          const raw = await invokeRunner({ prompt, runnerCmd, copilotBin, model, reasoningEffort, timeoutMs });
-          const normalized = validateBatchPayload(raw, batch);
-          fs.writeFileSync(outPath, JSON.stringify({ ...normalized, cache_meta: cacheMeta }, null, 2) + "\n");
-          const invPass = normalized.results.filter((r) => checkInvariants(r).pass).length;
-          completed += 1;
-          console.error(
-            `[${completed}/${batchFiles.length}] ${batch.batch_id} (${batch.issues.length} issue(s)) -> ${invPass}/${normalized.results.length} invariant pass (${((Date.now() - started) / 1000).toFixed(1)}s)`
-          );
-          saved = true;
-          break;
-        } catch (err) {
-          lastErr = err;
-          if (attempt < 2) console.error(`  retrying ${batch.batch_id}: ${err.message}`);
+          const existing = readJson(outPath);
+          if (isReusableCache(existing, batch, cacheMeta)) {
+            completed += 1;
+            console.error(`[${completed}/${batchFiles.length}] ${batch.batch_id} (cached)`);
+            return;
+          }
+          console.error(`  cache invalidated for ${batch.batch_id} (policy, prompt, or runner changed)`);
+        } catch {
+          // Corrupt cache — remove and rerun.
         }
       }
-      if (!saved) {
+      fs.unlinkSync(outPath);
+    }
+
+    const started = Date.now();
+    let lastErr = null;
+    let saved = false;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const raw = await invokeRunner({ prompt, runnerCmd, copilotBin, model, reasoningEffort, timeoutMs });
+        const normalized = validateBatchPayload(raw, batch);
+        writeJson(outPath, { ...normalized, cache_meta: cacheMeta });
+        const invPass = normalized.results.filter((r) => checkInvariants(r).pass).length;
         completed += 1;
-        console.error(`[${completed}/${batchFiles.length}] ${batch.batch_id} FAILED: ${lastErr.message}`);
+        console.error(
+          `[${completed}/${batchFiles.length}] ${batch.batch_id} (${batch.issues.length} issue(s)) -> ${invPass}/${normalized.results.length} invariant pass (${((Date.now() - started) / 1000).toFixed(1)}s)`
+        );
+        saved = true;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (attempt < 2) console.error(`  retrying ${batch.batch_id}: ${err.message}`);
       }
     }
-  }
-
-  await Promise.all(Array.from({ length: Math.min(concurrency, batchFiles.length) }, () => worker()));
-  return writeBatchReport({ outDir, goldenPath: opts.golden || null, noGolden: Boolean(opts["no-golden"]) });
+    if (!saved) {
+      completed += 1;
+      console.error(`[${completed}/${batchFiles.length}] ${batch.batch_id} FAILED: ${lastErr.message}`);
+    }
+  });
+  return writeBatchReport({
+    outDir,
+    goldenPath: opts.golden || null,
+    noGolden: Boolean(opts["no-golden"]),
+    revealHoldout: Boolean(opts["reveal-holdout"])
+  });
 }
 
 function regradeBatch(opts) {
   const outDir = path.resolve(opts["out-dir"] || DEFAULT_OUT_DIR);
-  return writeBatchReport({ outDir, goldenPath: opts.golden || null, noGolden: Boolean(opts["no-golden"]) });
+  return writeBatchReport({
+    outDir,
+    goldenPath: opts.golden || null,
+    noGolden: Boolean(opts["no-golden"]),
+    revealHoldout: Boolean(opts["reveal-holdout"])
+  });
 }
 
 module.exports = {

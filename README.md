@@ -49,8 +49,9 @@ Runs use `gpt-5.6-luna` at medium reasoning effort (50-credit cap for triage,
 | [`.github/triage/issues.md`](.github/triage/issues.md) | Core issue triage rules |
 | [`.github/triage/issues-evidence-gate.md`](.github/triage/issues-evidence-gate.md) | Extra check for "missing interaction" claims |
 | [`.github/triage/issues-output.md`](.github/triage/issues-output.md) | Issue comment and report formatting rules |
-| [`.github/triage/pull-requests.md`](.github/triage/pull-requests.md) | Core PR triage rules (paired with [`pr-signals.js`](.github/triage/pr-signals.js)) |
+| [`.github/triage/pull-requests.md`](.github/triage/pull-requests.md) | Core PR triage rules (paired with [`pr-signals.js`](.github/triage/pr-signals.js) and [`lib/`](.github/triage/lib/)) |
 | [`.github/triage/pull-requests-output.md`](.github/triage/pull-requests-output.md) | PR comment and report formatting rules |
+| [`.github/triage/workflow-steps.js`](.github/triage/workflow-steps.js) | Deterministic workflow precheck & prepare steps called by `triage-lab.md` |
 | [`.github/triage/team-authors.json`](.github/triage/team-authors.json) | Placeholder list of verified team authors (not used on manual runs) |
 | [`.github/workflows/triage-lab.md`](.github/workflows/triage-lab.md) | Workflow source (compiles into `triage-lab.lock.yml`) |
 | [`evals/`](evals/) | Local testing kit (not used by the live GitHub bot) |
@@ -66,10 +67,11 @@ evals/
 ├── cases/                        # Answer keys (only folder you edit)
 │   ├── golden-decisions.json     # Real issues + maintainer answers (dev & holdout)
 │   ├── pr-golden-decisions.json  # Real PRs + maintainer answers (dev & holdout)
-│   └── sheet-fixtures.json       # 7 frozen issue edge-case tests
-├── lib/                          # Runner, grader, and caching machinery
+│   ├── sheet-fixtures.json       # 7 frozen issue edge-case tests
+│   └── pr-fixtures.json          # 7 frozen PR edge-case tests (Gates 1-7)
+├── lib/                          # Runner, grader, shared helpers, and caching machinery
 ├── run.js                        # Command you run
-└── evals.test.js                 # Unit tests for the test runner (0 AI credits)
+└── evals.test.js                 # Unit tests for signals, workflow steps, and evals (0 AI credits)
 ```
 
 ### Common commands
@@ -78,9 +80,11 @@ evals/
 # 1. Quick sanity check (0 AI credits)
 node --test evals/evals.test.js
 node evals/run.js fixtures --validate
+node evals/run.js pr-fixtures --validate
 
-# 2. Run the 7 issue edge-case tests
-node evals/run.js fixtures --run
+# 2. Run the frozen issue or PR edge-case tests
+node evals/run.js fixtures --run --concurrency 4
+node evals/run.js pr-fixtures --run --concurrency 4
 
 # 3. Grade issues or PRs against your answer keys (cached in .eval-cache/ by policy + prompt)
 node evals/run.js batch --concurrency 4
@@ -93,10 +97,13 @@ node evals/run.js pr-regrade
 
 Completed batches are cached in `.eval-cache/` (or `--out-dir`), so re-running
 skips unchanged items and writes `report/report.md` and `report/results.json`.
+Holdout mismatch details are sealed in `report.md` by default; pass
+`--reveal-holdout` to inspect them explicitly.
 
 To add or update an answer key, edit
-[`evals/cases/golden-decisions.json`](evals/cases/golden-decisions.json)
-directly or run:
+[`evals/cases/golden-decisions.json`](evals/cases/golden-decisions.json) or
+[`evals/cases/pr-golden-decisions.json`](evals/cases/pr-golden-decisions.json)
+directly or run `set-golden` / `set-pr-golden`:
 
 ```sh
 node evals/run.js set-golden \
@@ -105,6 +112,13 @@ node evals/run.js set-golden \
   --disposition "Team investment candidate" \
   --issue-type Bug \
   --note "Focus should start on the selected item"
+
+node evals/run.js set-pr-golden \
+  --pr 10946 --split dev \
+  --outcome "Ready for maintainer review" \
+  --gate 7 \
+  --add-labels "" \
+  --note "Bounded bug fix with regression tests"
 ```
 
 Run `node evals/run.js --help` for extra options like `--git-ref`,

@@ -50,86 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ITEM_NUMBER: ${{ inputs.item_number }}
-        run: |
-          node <<'EOF'
-          const fs = require("node:fs");
-          const { execFileSync } = require("node:child_process");
-          const {
-            checkPrClaStatus,
-            planDeterministicPrPrecheck
-          } = require(`${process.env.GITHUB_WORKSPACE}/.github/triage/pr-signals.js`);
-
-          const repo = "yihuiliao/rsp-triage-lab-personal";
-          if (process.env.GITHUB_REPOSITORY !== repo) {
-            throw new Error(`This workflow may publish only in ${repo}`);
-          }
-          const input = process.env.ITEM_NUMBER;
-          if (!/^[1-9][0-9]*$/.test(input || "") || !Number.isSafeInteger(Number(input))) {
-            throw new Error("item_number must be a positive integer; no other target will be analyzed");
-          }
-          const issue = JSON.parse(execFileSync("gh", [
-            "api", "--method", "GET", `repos/${repo}/issues/${input}`
-          ], { encoding: "utf8" }));
-          if (issue.number !== Number(input)) {
-            throw new Error("The selected item could not be verified; no other target will be analyzed");
-          }
-
-          let skipAgent = false;
-          let skipReason = "";
-          let unsignedCla = false;
-          let removedUnsignedCla = false;
-
-          if (issue.pull_request) {
-            const cla = issue.draft === true
-              ? { is_draft: true, cla_status: "skipped_draft", checks_truncated: false, checks_error: null }
-              : checkPrClaStatus({ repo, prNumber: issue.number });
-            const plan = planDeterministicPrPrecheck({
-              isDraft: Boolean(cla.is_draft),
-              claStatus: cla.cla_status,
-              existingLabels: issue.labels,
-              checksTruncated: Boolean(cla.checks_truncated)
-            });
-
-            skipAgent = plan.skip_agent;
-            skipReason = plan.skip_reason;
-            unsignedCla = plan.unsigned_cla;
-
-            if (plan.add_labels.length > 0) {
-              execFileSync("gh", [
-                "api", "--method", "POST", `repos/${repo}/issues/${issue.number}/labels`, "--input", "-"
-              ], {
-                input: JSON.stringify({ labels: plan.add_labels }),
-                encoding: "utf8"
-              });
-            }
-            for (const label of plan.remove_labels) {
-              try {
-                execFileSync("gh", [
-                  "api", "--method", "DELETE", `repos/${repo}/issues/${issue.number}/labels/${encodeURIComponent(label)}`
-                ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-                removedUnsignedCla = true;
-              } catch (err) {
-                const detail = `${err && err.stderr ? err.stderr : ""}\n${err && err.message ? err.message : ""}`;
-                if (!/\b404\b/.test(detail)) {
-                  throw err;
-                }
-              }
-            }
-            if (plan.post_comment) {
-              execFileSync("gh", [
-                "api", "--method", "POST", `repos/${repo}/issues/${issue.number}/comments`, "--input", "-"
-              ], {
-                input: JSON.stringify({ body: plan.post_comment }),
-                encoding: "utf8"
-              });
-            }
-          }
-
-          fs.appendFileSync(
-            process.env.GITHUB_OUTPUT,
-            `skip_agent=${skipAgent}\nskip_reason=${skipReason}\nunsigned_cla=${unsignedCla}\nremoved_unsigned_cla=${removedUnsignedCla}\n`
-          );
-          EOF
+        run: node "${GITHUB_WORKSPACE}/.github/triage/workflow-steps.js" precheck
 
 engine:
   id: copilot
@@ -144,20 +65,15 @@ tools:
   bash: []
   cli-proxy: false
   github:
-    toolsets: [repos, issues, pull_requests, labels]
+    toolsets: [repos, issues, pull_requests]
     allowed-repos: [yihuiliao/rsp-triage-lab-personal, adobe/react-spectrum]
     min-integrity: none
     allowed:
       - issue_read
-      - list_issues
-      - search_issues
-      - search_pull_requests
       - pull_request_read
       - get_file_contents
       - get_commit
-      - list_commits
       - search_code
-      - list_labels
 
 safe-outputs:
   create-issue: false
@@ -204,41 +120,7 @@ pre-agent-steps:
     env:
       GH_TOKEN: ${{ github.token }}
       ITEM_NUMBER: ${{ inputs.item_number }}
-    run: |
-      node <<'EOF'
-      const fs = require("node:fs");
-      const { execFileSync } = require("node:child_process");
-      const repo = "yihuiliao/rsp-triage-lab-personal";
-      if (process.env.GITHUB_REPOSITORY !== repo) {
-        throw new Error(`This workflow may publish only in ${repo}`);
-      }
-      const input = process.env.ITEM_NUMBER;
-      if (!/^[1-9][0-9]*$/.test(input || "") || !Number.isSafeInteger(Number(input))) {
-        throw new Error("item_number must be a positive integer; no other target will be analyzed");
-      }
-      const issue = JSON.parse(execFileSync("gh", [
-        "api", "--method", "GET", `repos/${repo}/issues/${input}`
-      ], { encoding: "utf8" }));
-      if (issue.number !== Number(input)) {
-        throw new Error("The selected item could not be verified; no other target will be analyzed");
-      }
-      fs.mkdirSync(`${process.env.GITHUB_WORKSPACE}/.github/triage/tmp-digests`, { recursive: true });
-      fs.mkdirSync("/tmp/gh-aw/agent", { recursive: true });
-      const kind = issue.pull_request ? "pull_request" : "issue";
-      const triageItem = {
-        date: new Date().toISOString().slice(0, 10),
-        repo,
-        item_number: issue.number,
-        kind
-      };
-      if (kind === "pull_request") {
-        const { collectPrSignals } = require(`${process.env.GITHUB_WORKSPACE}/.github/triage/pr-signals.js`);
-        const prSignals = collectPrSignals({ repo, prNumber: issue.number });
-        triageItem.is_draft = Boolean(prSignals.is_draft);
-        fs.writeFileSync("/tmp/gh-aw/agent/pr-signals.json", JSON.stringify(prSignals, null, 2) + "\n");
-      }
-      fs.writeFileSync("/tmp/gh-aw/agent/triage-item.json", JSON.stringify(triageItem, null, 2) + "\n");
-      EOF
+    run: node "${GITHUB_WORKSPACE}/.github/triage/workflow-steps.js" prepare
 ---
 
 # Manual item triage
